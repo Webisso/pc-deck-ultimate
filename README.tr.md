@@ -1,0 +1,313 @@
+# PC Deck
+
+[English](README.md) · **Türkçe**
+
+Android telefonunu Windows bilgisayarın için bir kontrol paneline çevirir: canlı sistem değerleri, medya kontrollü tam bir ses mikseri, kendi tasarladığın kısayol tablosu ve bir soundpad. USB ya da Wi-Fi üzerinden çalışır; koyu, CarPlay'den esinlenen bir arayüzü vardır.
+
+[MIT Lisansı](LICENSE) ile açık kaynak · [Webisso LLC](https://webisso.com) yapımı
+
+![Yatay görünümde Sistem sayfası](docs/screenshots/system-landscape.png)
+
+## İçindekiler
+
+- [Özellikler](#özellikler)
+- [Nasıl çalışır](#nasıl-çalışır)
+- [Gereksinimler](#gereksinimler)
+- [Başlarken](#başlarken)
+- [Bağlantı](#bağlantı)
+- [Deck kullanımı](#deck-kullanımı)
+- [Soundpad kullanımı](#soundpad-kullanımı)
+- [Kaynaktan derleme](#kaynaktan-derleme)
+- [Proje yapısı](#proje-yapısı)
+- [Protokol](#protokol)
+- [Güvenlik](#güvenlik)
+- [Sorun giderme](#sorun-giderme)
+- [Bilinen kısıtlar](#bilinen-kısıtlar)
+- [Yol haritası](#yol-haritası)
+- [Webisso hakkında](#webisso-hakkında)
+- [Lisans](#lisans)
+
+## Özellikler
+
+Uygulamada dört sayfa var. Sayfalar arasında kaydırarak ya da dock'taki simgelere dokunarak geçilir (dock yatayda solda, dikeyde altta durur). Dock ayrıca saati ve bağlantı durumunu gösterir.
+
+### 1. Sistem
+
+Saniyede bir yenilenen, her biri geçmiş grafiğiyle gelen canlı değerler:
+
+- **İşlemci** — kullanım, model, iş parçacığı sayısı
+- **Ekran kartı** — kullanım, kullanılan/toplam VRAM, sıcaklık
+- **Bellek** — kullanılan, toplam, boş
+- **Ağ** — indirme ve yükleme hızı, bağdaştırıcı adı, yerel IP
+- **Depolama** — sürücü başına boş alan, disk okuma/yazma hızı
+
+<p>
+  <img src="docs/screenshots/system-portrait.png" width="260" alt="Dikey görünümde Sistem sayfası">
+</p>
+
+### 2. Ses
+
+![Yatay görünümde Ses sayfası](docs/screenshots/audio-landscape.png)
+
+- **Şu an çalan** — Windows'un geçerli medya oturumu olarak bildirdiği şey (Spotify, tarayıcı sekmesi vb.) için kapak, başlık, sanatçı, ilerleme ve önceki / oynat-duraklat / sonraki
+- **Çıkış ve giriş aygıtları** — aygıt adına dokunarak varsayılan hoparlörü ya da mikrofonu değiştir
+- **Ana ses ve mikrofon düzeyi** — Denetim Merkezi tarzı kalın kaydırıcılar ve sessize alma düğmeleri
+- **Uygulama mikseri** — ses çıkaran her uygulama kendi kaydırıcısı ve sessiz düğmesiyle, gerçek simgesiyle listelenir
+
+<p>
+  <img src="docs/screenshots/audio-portrait.png" width="260" alt="Dikey görünümde Ses sayfası">
+</p>
+
+### 3. Deck
+
+Kendi tasarladığın, Stream Deck tarzı bir buton tablosu.
+
+![Yatay görünümde Deck sayfası](docs/screenshots/deck-landscape.png)
+
+- **Profiller** — istediğin kadar, her birinin kendi tablosu var
+- **Tablo boyutu** — profil başına 1–6 satır, 1–8 sütun
+- **Sekiz eylem türü** — klavye kısayolu, uygulama açma, web sitesi, medya tuşu, metin yazdırma, sistem eylemi, komut, profil değiştirme
+- **Buton görünümü** — etiket, yaklaşık 80 sembolden biri ya da herhangi bir emoji, on renk; uygulama butonları PC'den alınan gerçek uygulama simgesini kullanır
+
+<p>
+  <img src="docs/screenshots/deck-portrait.png" width="240" alt="Dikey görünümde Deck sayfası">
+  <img src="docs/screenshots/deck-edit-portrait.png" width="240" alt="Düzenleme modunda Deck">
+  <img src="docs/screenshots/deck-editor-portrait.png" width="240" alt="Buton düzenleyici">
+</p>
+
+### 4. Soundpad
+
+Telefonda bir pad'e dokun, ses PC'de çalsın — sanal bir mikrofona, yani görüşmedeki herkes duysun.
+
+![Yatay görünümde Soundpad sayfası](docs/screenshots/soundpad-landscape.png)
+
+- **Dosyayı PC'den seç** — telefon PC'nin sürücü ve klasörlerinde gezer; telefona hiçbir şey kopyalanmaz
+- **Ses başına ayar** — ad, ses düzeyi, renk
+- **Genel ayarlar** — genel ses düzeyi, hangi aygıtın "mikrofon" sayılacağı ve sesi senin de duyup duymayacağın
+- **Durdur düğmesi** — çalan tüm sesleri keser
+
+<p>
+  <img src="docs/screenshots/soundpad-portrait.png" width="260" alt="Dikey görünümde Soundpad sayfası">
+  <img src="docs/screenshots/soundpad-settings-portrait.png" width="260" alt="Soundpad ayarları">
+</p>
+
+## Nasıl çalışır
+
+İki program var:
+
+| Parça | Klasör | Teknoloji | Görevi |
+| --- | --- | --- | --- |
+| PC sunucusu | `windows/` | C# / .NET 10, WinForms tepsi uygulaması, NAudio | Değerleri okur, sesi ve medyayı yönetir, tuşlara basar, sesleri çalar |
+| Telefon uygulaması | `android/` | Kotlin, Jetpack Compose, OkHttp | Arayüz; deck profillerini ve ses listesini saklar |
+
+```mermaid
+flowchart LR
+    subgraph Phone["Android telefon"]
+        App["PC Deck uygulaması"]
+    end
+    subgraph PC["Windows PC"]
+        Server["PCDeck.exe (tepsi)"]
+        Server --> Stats["Performans sayaçları / nvidia-smi"]
+        Server --> Audio["Windows ses (WASAPI)"]
+        Server --> Media["Medya oturumu"]
+        Server --> Input["Klavye / uygulama açma / komut"]
+    end
+    App -- "USB: adb reverse → 127.0.0.1:8765" --> Server
+    App -- "Wi-Fi: WebSocket :8765 + PIN" --> Server
+    App -. "Wi-Fi keşif: UDP :8766" .-> Server
+```
+
+Telefon ve PC, küçük JSON mesajları taşıyan tek bir WebSocket üzerinden konuşur. Sunucu sistem değerlerini saniyede bir, ses ve medya durumunu ise değiştikçe gönderir; telefon komut gönderir.
+
+## Gereksinimler
+
+**PC**
+
+- Windows 10 (sürüm 2004 ve sonrası) ya da Windows 11
+- Çalıştırmak için [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0), derlemek için .NET 10 SDK
+- USB modu için: PC'de kurulu `adb` (Android platform-tools)
+- Soundpad'in mikrofon çıkışı için: [VB-CABLE](https://vb-audio.com/Cable/) ya da [Voicemeeter](https://vb-audio.com/Voicemeeter/) gibi bir sanal ses kablosu
+
+**Telefon**
+
+- Android 8.0 (API 26) ve sonrası
+- USB modu için: Geliştirici seçeneklerinde USB hata ayıklama açık
+
+## Başlarken
+
+1. **PC sunucusunu derle ve başlat** ([Kaynaktan derleme](#kaynaktan-derleme) bölümüne bak), sonra `PCDeck.exe`'yi çalıştır. Küçük bir pencere eşleştirme PIN'ini, PC'nin Wi-Fi adresini ve USB durumunu gösterir; pencereyi kapatınca sistem tepsisinde çalışmaya devam eder.
+2. **Uygulamayı telefona kur:** `gradlew installDebug` ile ya da `app-debug.apk` dosyasını kopyalayarak.
+3. **Uygulamayı aç.** USB kablosu takılıysa birkaç saniye içinde kendiliğinden bağlanır. Wi-Fi'de PC'yi kendisi bulur ve PIN'i bir kez sorar.
+
+Sunucu penceresindeki **"Windows açılışında başlat"** kutusunu işaretlersen oturum açıldığında tepside kendiliğinden başlar.
+
+## Bağlantı
+
+Uygulama sırayla şunları dener: USB, elle girilen adres, son bağlandığı PC, ağda bulduğu PC'ler. Bağlantı koparsa denemeye devam eder.
+
+| | USB | Wi-Fi |
+| --- | --- | --- |
+| Kurulum | Kabloyu tak, telefonda USB hata ayıklamaya izin ver | Telefon ve PC aynı ağda olsun |
+| PIN | Gerekmez | 6 haneli, sunucu penceresinde yazar |
+| Nasıl | Sunucu `adb reverse` çalıştırır; telefonun `127.0.0.1:8765` adresi PC'ye ulaşır | Telefon UDP 8766'ya yayın yapar, sonra TCP 8765'e WebSocket açar |
+| Dock simgesi | USB simgesi | Wi-Fi simgesi |
+
+Dock'taki yuvarlak durum simgesine dokununca bağlantı ayarları açılır; PIN'i ya da sabit bir IP adresini buradan girersin. Yeşil bağlı, turuncu aranıyor, kırmızı PIN eksik ya da yanlış demektir.
+
+Sunucu `adb.exe`'yi `PCDeck.exe`'nin yanında, `ANDROID_HOME` / `ANDROID_SDK_ROOT` içinde, bilinen Android SDK konumlarında ve `PATH` üzerinde arar. Başka bir yeri göstermek için ayar dosyasındaki `AdbPath` değerini doldur.
+
+## Deck kullanımı
+
+Düzenleme moduna girmek için **Düzenle**'ye dokun. Buton eklemek ya da değiştirmek için bir hücreye dokun, satır ve sütun sayısını artı/eksi düğmeleriyle ayarla, profil eklemek, yeniden adlandırmak ya da silmek için üstteki düğmeleri kullan. İşin bitince **Bitti**'ye dokun.
+
+| Eylem | Ne girersin | PC'de ne olur |
+| --- | --- | --- |
+| Kısayol | Değiştirici tuşlar + bir tuş, ör. `ctrl+shift+s` | Tuş kombinasyonuna basılır |
+| Uygulama | PC'nin Başlat menüsü listesinden seç ya da yol yaz | Uygulama, dosya ya da `ms-settings:` bağlantısı açılır |
+| Web | Bir adres, ör. `youtube.com` | Varsayılan tarayıcıda açılır |
+| Medya | Oynat/duraklat, sonraki, önceki, ses +/−, sessiz | Geçerli medya oturumuna gönderilir |
+| Metin | Herhangi bir metin | Odaktaki pencereye yazılır |
+| Sistem | Kilitle, uyku, ekranı kapat | PC bunu yapar |
+| Komut | Bir komut satırı | `cmd /c` ile gizli çalıştırılır |
+| Profil | Başka bir profil | Telefonda profil değişir (PC'ye bir şey gönderilmez) |
+
+Tabloyu küçültünce sığmayan butonlar silinmez, gizlenir; tabloyu büyütünce geri gelirler.
+
+## Soundpad kullanımı
+
+Windows bir programın gerçek mikrofona ses basmasına izin vermez. Bu yüzden soundpad sesi bir **sanal ses kablosuna** çalar, sohbet uygulaman da o kablonun öbür ucunu dinler.
+
+1. PC'ye VB-CABLE ya da Voicemeeter kur.
+2. Uygulamada Soundpad sayfasını aç, ayar simgesine dokun ve **"Mikrofona giden aygıt"** altında kablonun çalma ucunu seç: `CABLE Input` ya da `Voicemeeter Input`.
+3. Discord'da, oyunda ya da kullandığın uygulamada mikrofon olarak kablonun kayıt ucunu seç: `CABLE Output` ya da `Voicemeeter Out B1`.
+4. Kendi sesinin de aynı yoldan gitmesi için gerçek mikrofonunu da kabloya yönlendir (Voicemeeter'da donanım girişini B1'e gönder).
+
+Sesi kendin de varsayılan hoparlörden duymak için **"Kendim de duyayım"** açık kalsın. Kablo seçilmemişse sesler yalnızca hoparlörden çalar.
+
+Ses eklemek için **Ses ekle**'ye (ya da **Düzenle**, sonra **+**) dokun, PC'deki dosyaya git ve üstüne dokun. Windows Media Foundation'ın açabildiği biçimler desteklenir: mp3, wav, m4a, aac, wma ve flac. Aynı anda birden fazla ses çalabilir.
+
+## Kaynaktan derleme
+
+**PC sunucusu** — .NET 10 SDK gerekir:
+
+```powershell
+cd windows
+dotnet build -c Release
+```
+
+Çıktı: `windows\bin\Release\net10.0-windows10.0.19041.0\PCDeck.exe`. Önce çalışan kopyayı tepsiden kapat, yoksa derleme dosyanın üzerine yazamaz.
+
+**Android uygulaması** — JDK 17 ya da üstü ve Android SDK (platform 35, build-tools 36.0.0) gerekir:
+
+```powershell
+cd android
+.\gradlew.bat installDebug
+```
+
+Gradle'ın Android SDK'nın yerini bilmesi gerekir: `ANDROID_HOME` ortam değişkenini ayarla ya da içinde `sdk.dir=<SDK yolu>` yazan bir `android/local.properties` dosyası oluştur. Gradle, `JAVA_HOME`'un gösterdiği JDK ile çalışır.
+
+Sürüm APK'sı için `.\gradlew.bat assembleRelease` çalıştır. Depoda sürüm anahtarı (keystore) yoktur; sürüm derlemeleri yerel hata ayıklama anahtarınla imzalanır. Bir mağazada yayımlamadan önce `android/app/build.gradle.kts` içine kendi imza ayarını ekle.
+
+Hazır derlenmiş dosyalar [Releases](https://github.com/Webisso/pc-deck-ultimate/releases) sayfasındadır.
+
+## Proje yapısı
+
+```
+windows/
+  PCDeck.csproj
+  src/
+    Program.cs     tepsi simgesi ve durum penceresi
+    Server.cs      WebSocket sunucusu, mesaj yönlendirme, yayın döngüleri, UDP keşif
+    Stats.cs       işlemci / ekran kartı / bellek / disk / ağ ölçümleri
+    Audio.cs       aygıtlar, ses düzeyleri, uygulama oturumları, varsayılan aygıt değiştirme
+    Media.cs       çalan parça bilgisi, kapak resmi, oynatma kontrolleri
+    Input.cs       tuş basma, metin yazma, deck eylemleri
+    Shell.cs       uygulama simgeleri ve Başlat menüsü listesi
+    Soundpad.cs    ses çalma ve dosya gezgini
+    AdbBridge.cs   USB modu için `adb reverse` bağlantısını ayakta tutar
+    Config.cs      ayarlar ve günlük dosyası
+
+android/app/src/main/java/com/pcdeck/app/
+  MainActivity.kt
+  net/DeckClient.kt       bağlantı, keşif, yeniden bağlanma, tüm canlı durum
+  data/Models.kt          mesaj ayrıştırma ve biçimlendirme yardımcıları
+  data/DeckStore.kt       deck profilleri (telefonda saklanır)
+  data/SoundStore.kt      soundpad listesi (telefonda saklanır)
+  ui/Root.kt              dock, sayfa kaydırıcı, bağlantı penceresi
+  ui/StatsScreen.kt       1. sayfa
+  ui/AudioScreen.kt       2. sayfa
+  ui/DeckScreen.kt        3. sayfa
+  ui/DeckEditor.kt        buton düzenleyici ve uygulama seçici
+  ui/SoundpadScreen.kt    4. sayfa, dosya gezgini, soundpad ayarları
+  ui/Components.kt        kartlar, kaydırıcılar, göstergeler, pencereler
+  ui/Symbols.kt           deck butonları için sembol seti
+```
+
+Sunucu ayarları `%APPDATA%\PCDeck\config.json`, günlüğü `%APPDATA%\PCDeck\log.txt` dosyasındadır.
+
+## Protokol
+
+Her mesaj, türünü `t` alanında taşıyan bir JSON nesnesidir. Bağlantı telefondan gelen `hello` ve sunucudan dönen `welcome` ya da `denied` ile başlar.
+
+| Yön | `t` | Amaç |
+| --- | --- | --- |
+| telefon → PC | `hello` | Ad ve PIN |
+| PC → telefon | `stats` | Sistem değerleri, saniyede bir |
+| PC → telefon | `audio` | Aygıtlar, ses düzeyleri ve uygulama oturumları, değiştikçe |
+| PC → telefon | `media`, `art` | Çalan parça bilgisi ve kapak resmi |
+| telefon → PC | `vol`, `mute`, `setDevice` | Ses kontrolü |
+| telefon → PC | `media` | Oynatma komutu |
+| telefon → PC | `action` | Deck eylemi çalıştır |
+| iki yön | `apps`, `icon` | Başlat menüsü listesi ve uygulama simgeleri |
+| iki yön | `ls` | Dosya gezgini için klasör listesi |
+| telefon → PC | `sp_play`, `sp_stop`, `sp_set` | Soundpad çalma ve ayarlar |
+| PC → telefon | `sp_cfg`, `sp_err` | Soundpad ayarları ve çalma hataları |
+
+## Güvenlik
+
+PC Deck, güvendiğin bir ev ağı için tasarlandı. PC'de tuşlara basabilir, komut çalıştırabilir ve klasör içeriklerini okuyabilir; bu yüzden:
+
+- Wi-Fi bağlantıları 6 haneli PIN'i sunmak zorundadır. PIN'i değiştirmek için sunucu penceresindeki **"PIN'i yenile"** düğmesini kullan.
+- USB bağlantıları `adb reverse` ile yerel döngü adresinden gelir ve PIN'siz kabul edilir.
+- Sunucu, tarayıcıların gönderdiği `Origin` başlığını taşıyan bağlantıları reddeder; yani bir web sayfası sunucuya ulaşamaz.
+- Trafik **şifrelenmez**. 8765 numaralı portu internete açma ve denetiminde olmayan bir ağda kullanma.
+
+## Sorun giderme
+
+| Belirti | Bakılacaklar |
+| --- | --- |
+| USB'de "PC'ye bağlanılıyor…" yazısında kalıyor | `PCDeck.exe` çalışıyor mu? Telefonda USB hata ayıklamaya izin verildi mi? Sunucu penceresindeki USB satırı köprünün etkin olduğunu söylüyor mu? |
+| Wi-Fi'de bağlanmıyor | Windows Güvenlik Duvarı'nda `PCDeck.exe`'ye özel ağlar için izin ver; iki cihazın aynı ağda olduğunu kontrol et; bağlantı ayarlarına PC'nin IP adresini elle yaz |
+| "PIN gerekli" | Sunucu penceresindeki PIN'i gir |
+| Sunucu portun açılamadığını söylüyor | 8765'i başka bir program kullanıyor; ayar dosyasındaki `Port` değerini değiştir |
+| İşlemci sıcaklığı yok | Beklenen durum — aşağıya bak |
+| Soundpad çalıyor ama kimse duymuyor | Sohbet uygulamasının mikrofonu kablonun kayıt ucu olmalı ve soundpad ayarlarında bir kablo aygıtı seçilmiş olmalı |
+| Bir ses çalmıyor | Soundpad sayfasının üstünde kırmızı bir hata satırı çıkar; biçim Windows tarafından desteklenmiyor olabilir |
+| Derleme "Unable to establish loopback connection" hatası veriyor | Gradle'ı çalıştırmadan önce `TEMP` ve `TMP` değişkenlerini kısa, boşluksuz bir yola ayarla |
+
+## Bilinen kısıtlar
+
+- **İşlemci sıcaklığı** çoğunlukla gelmez; Windows bunu çekirdek sürücüsü olmadan vermez. Ekran kartı sıcaklığı NVIDIA kartlarda gösterilir.
+- **Ekran kartı ayrıntıları** en eksiksiz NVIDIA'da gelir (`nvidia-smi` üzerinden); diğer üreticilerde kullanım ve bellek Windows performans sayaçlarından alınır.
+- **Deck butonları sürüklenerek** yer değiştirilemez; istediğin hücreyi düzenlemen gerekir.
+- **Arayüz dili** yalnızca Türkçe.
+- **ogg / opus** dosyaları gezginde görünür ama Windows'ta kurulu çözücülere bağlı olarak çalmayabilir.
+
+## Yol haritası
+
+PC Deck şu an bir Android telefonu bir Windows PC ile eşleştiriyor. İleriki sürümler için planlananlar:
+
+- **macOS desteği** — aynı telefon uygulamasının bir Mac'i de yönetebilmesi için Mac sunucusu
+- **iOS desteği** — uygulamanın iPhone ve iPad sürümü
+
+## Webisso hakkında
+
+PC Deck, **Webisso LLC** tarafından geliştirilmekte ve sürdürülmektedir.
+
+Kendi projen için alan adı mı lazım? [webisso.com](https://webisso.com) adresinden alabilirsin.
+
+## Lisans
+
+PC Deck, [MIT Lisansı](LICENSE) ile yayımlanan açık kaynak bir yazılımdır.
+
+Telif hakkı © 2026 [Webisso LLC](https://webisso.com)
