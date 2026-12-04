@@ -1,0 +1,29 @@
+# Windows server (.NET)
+windows/bin/
+windows/obj/
+windows/publish/
+*.user
+
+# Android
+android/.gradle/
+android/.kotlin/
+android/.tmp/
+android/build/
+android/app/build/
+android/local.properties
+android/captures/
+*.apk
+*.aab
+*.jks
+*.keystore
+
+# Release artifacts
+/dist/
+
+# IDE / OS
+.idea/
+.vs/
+.vscode/
+*.iml
+Thumbs.db
+.DS_Store
