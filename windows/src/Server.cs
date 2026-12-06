@@ -44,6 +44,12 @@ sealed class Server
     readonly MediaService _media = new();
     readonly SoundpadService _sound;
     public AdbBridge Adb { get; }
+    public SyncStore Store { get; } = new();
+    public SoundpadService Sound => _sound;
+    public Config Cfg => _cfg;
+
+    /// <summary>Soundpad ayarları (aygıt, dinleme, genel ses) telefondan ya da PC'den değişince.</summary>
+    public event Action? SoundpadChanged;
 
     string _lastStats = "", _lastAudio = "", _lastMedia = "", _lastArtKey = "";
     string? _lastArtMsg;
@@ -56,6 +62,25 @@ sealed class Server
         _cfg = cfg;
         _sound = new SoundpadService(cfg);
         Adb = new AdbBridge(cfg);
+        Store.Changed += (kind, source) =>
+        {
+            var msg = SyncMessage(kind);
+            List<Client> targets;
+            lock (_clients) targets = _clients.Where(c => c.Authed && !ReferenceEquals(c, source)).ToList();
+            foreach (var c in targets) _ = c.Send(msg);
+        };
+    }
+
+    string SyncMessage(string kind) => $"{{\"t\":\"sync\",\"kind\":\"{kind}\",\"data\":{Store.Get(kind) ?? "null"}}}";
+
+    /// <summary>Bağlı telefonları bir sayfaya (0 sistem, 1 ses, 2 deck, 3 soundpad) ve isteğe bağlı bir profile yönlendirir.</summary>
+    public void Navigate(int page, string? profile = null) => Broadcast(J(new { t = "nav", page, profile = profile ?? "" }));
+
+    public void ConfigureSoundpad(string? device, bool? monitor, float? vol)
+    {
+        _sound.Configure(device, monitor, vol);
+        Broadcast(J(_sound.State()));
+        SoundpadChanged?.Invoke();
     }
 
     public List<string> ClientNames()
@@ -211,6 +236,7 @@ sealed class Server
             if (_lastMedia != "") await c.Send(_lastMedia);
             if (_lastArtMsg != null) await c.Send(_lastArtMsg);
             await c.Send(J(_sound.State()));
+            foreach (var kind in SyncStore.Kinds) await c.Send(SyncMessage(kind));
             _audioDirty = true;
             return;
         }
@@ -254,11 +280,14 @@ sealed class Server
                 _sound.StopAll();
                 break;
             case "sp_set":
-                _sound.Configure(
+                ConfigureSoundpad(
                     m.TryGetProperty("device", out var dv) && dv.ValueKind == JsonValueKind.String ? dv.GetString() : null,
                     m.TryGetProperty("monitor", out var mv) && mv.ValueKind is JsonValueKind.True or JsonValueKind.False ? mv.GetBoolean() : null,
                     m.TryGetProperty("vol", out var vv) && vv.ValueKind == JsonValueKind.Number ? (float)vv.GetDouble() : null);
-                Broadcast(J(_sound.State()));
+                break;
+            case "sync_set":
+                if (m.TryGetProperty("data", out var sd) && sd.ValueKind is JsonValueKind.Object or JsonValueKind.Array)
+                    Store.Set(S(m, "kind"), sd.GetRawText(), c);
                 break;
             case "apps":
                 await c.Send(J(new { t = "apps", list = await Task.Run(Shell.Apps) }));

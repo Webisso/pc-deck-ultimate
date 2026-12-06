@@ -12,7 +12,9 @@ namespace PCDeck;
 static class Shell
 {
     static readonly ConcurrentDictionary<string, string> IconCache = new(StringComparer.OrdinalIgnoreCase);
-    static List<object>? _apps;
+    public sealed record AppInfo(string name, string path);
+
+    static List<AppInfo>? _apps;
     static DateTime _appsAt;
 
     /// <summary>Dosya yolu veya "shell:AppsFolder\..." için 128px PNG (base64). Bulunamazsa boş.</summary>
@@ -75,10 +77,10 @@ static class Shell
     }
 
     /// <summary>Başlat menüsündeki uygulamalar (klasik + Store). "path" doğrudan açılabilir ve simgesi alınabilir.</summary>
-    public static List<object> Apps()
+    public static List<AppInfo> Apps()
     {
         if (_apps != null && DateTime.UtcNow - _appsAt < TimeSpan.FromMinutes(2)) return _apps;
-        var list = new List<object>();
+        var list = new List<AppInfo>();
         try
         {
             var psi = new ProcessStartInfo("powershell.exe",
@@ -99,7 +101,7 @@ static class Shell
                 string name = e.GetProperty("Name").GetString() ?? "", id = e.GetProperty("AppID").GetString() ?? "";
                 if (name == "" || id == "" || !seen.Add(id)) continue;
                 if (id.StartsWith("http", StringComparison.OrdinalIgnoreCase)) continue;
-                list.Add(new { name, path = @"shell:AppsFolder\" + id });
+                list.Add(new AppInfo(name, @"shell:AppsFolder\" + id));
             }
         }
         catch (Exception e) { Log.Write("apps: " + e.Message); }

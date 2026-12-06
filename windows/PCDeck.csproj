@@ -12,7 +12,7 @@
     <RootNamespace>PCDeck</RootNamespace>
     <Version>1.0.0</Version>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
-    <NoWarn>$(NoWarn);IDE1006;CA1416</NoWarn>
+    <NoWarn>$(NoWarn);IDE1006;CA1416;WFO5001</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
