@@ -19,6 +19,7 @@ Open source under the [MIT License](LICENSE) · Made by [Webisso LLC](https://we
 - [Connecting](#connecting)
 - [Using the deck](#using-the-deck)
 - [Using the soundpad](#using-the-soundpad)
+- [Managing from the PC](#managing-from-the-pc)
 - [Building from source](#building-from-source)
 - [Project layout](#project-layout)
 - [Protocol](#protocol)
@@ -137,7 +138,7 @@ The phone and the PC talk over a single WebSocket carrying small JSON messages. 
 
 ## Getting started
 
-1. **Build and start the PC server** (see [Building from source](#building-from-source)), then run `PCDeck.exe`. A small window shows the pairing PIN, the PC's Wi-Fi address and the USB status; closing the window keeps it running in the system tray.
+1. **Build and start the PC server** (see [Building from source](#building-from-source)), then run `PCDeck.exe`. Its **Durum** (Status) tab shows the pairing PIN, the PC's Wi-Fi address and the USB status; closing the window keeps it running in the system tray.
 2. **Install the app** on the phone with `gradlew installDebug`, or copy over `app-debug.apk`.
 3. **Open the app.** With a USB cable attached it connects by itself within a couple of seconds. On Wi-Fi it finds the PC by itself and asks for the PIN once.
 
@@ -188,8 +189,30 @@ Leave **"Kendim de duyayım"** on to hear the sound yourself through your defaul
 
 To add a sound, tap **Ses ekle** (or **Düzenle** then **+**), browse to the file on the PC and tap it. Supported formats are whatever Windows Media Foundation can decode: mp3, wav, m4a, aac, wma and flac. Several sounds can play at once.
 
-## Building from source
+## Managing from the PC
 
+You do not need the phone in your hand to set things up. The PC window has three tabs:
+
+![Deck tab of the PC app](docs/screenshots/pc-deck.png)
+
+<p align="center">
+  <img src="docs/screenshots/pc-soundpad.png" width="520" alt="Soundpad tab of the PC app">
+  <img src="docs/screenshots/pc-button-editor.png" width="300" alt="Button editor on the PC">
+</p>
+- **Durum** (Status) — connection state, pairing PIN, Wi-Fi address, USB state and the autostart switch.
+- **Deck** — create, rename and delete profiles, change the grid size, and click any cell to edit its button (label, action, icon, colour). Shortcuts can be captured by pressing them, and apps can be picked from the Start menu list or browsed to.
+- **Soundpad** — add sounds with a normal file dialog (several at once), edit their name, volume and colour, play or stop them, and choose the cable device, monitoring and master volume.
+
+Everything is kept in sync in both directions:
+
+- A change made on the PC appears on every connected phone immediately, and a change made on a phone appears in the PC window and on the other phones.
+- The PC keeps the master copy, so a phone that connects later receives the current profiles and sounds automatically.
+- If you edit on the phone while it is disconnected, those edits are sent to the PC the next time it connects.
+- **Telefonda göster** (Show on phone) switches the connected phones to that profile, or to the soundpad page.
+
+Edits replace the whole profile set or sound list, and the last one wins — if you change things on the PC and on a disconnected phone at the same time, the phone's version is the one that survives when it reconnects.
+
+## Building from source
 **PC server** — needs the .NET 10 SDK:
 
 ```powershell
@@ -218,8 +241,12 @@ Prebuilt binaries are on the [Releases](https://github.com/Webisso/pc-deck-ultim
 windows/
   PCDeck.csproj
   src/
-    Program.cs     tray icon and status window
-    Server.cs      WebSocket server, message dispatch, broadcast loops, UDP discovery
+    Program.cs     tray icon and the main window (status, deck and soundpad tabs)
+    DeckPanel.cs   deck tab: profiles, grid and button preview
+    SoundPanel.cs  soundpad tab: sound list and playback settings
+    Dialogs.cs     button editor, sound editor, app picker
+    Ui.cs          shared colours and controls for the PC window
+    SyncStore.cs   master copy of profiles and sounds, synced with phones    Server.cs      WebSocket server, message dispatch, broadcast loops, UDP discovery
     Stats.cs       CPU / GPU / RAM / disk / network sampling
     Audio.cs       devices, volumes, per-app sessions, default-device switching
     Media.cs       now-playing info, cover art, transport controls
@@ -233,8 +260,8 @@ android/app/src/main/java/com/pcdeck/app/
   MainActivity.kt
   net/DeckClient.kt       connection, discovery, reconnection, all live state
   data/Models.kt          message parsing and formatting helpers
-  data/DeckStore.kt       deck profiles (saved on the phone)
-  data/SoundStore.kt      soundpad list (saved on the phone)
+  data/DeckStore.kt       deck profiles (local copy, synced with the PC)
+  data/SoundStore.kt      soundpad list (local copy, synced with the PC)
   ui/Root.kt              dock, pager, connection sheet
   ui/StatsScreen.kt       page 1
   ui/AudioScreen.kt       page 2
@@ -245,7 +272,7 @@ android/app/src/main/java/com/pcdeck/app/
   ui/Symbols.kt           the symbol set for deck buttons
 ```
 
-Server settings live in `%APPDATA%\PCDeck\config.json` and its log in `%APPDATA%\PCDeck\log.txt`.
+Server settings live in `%APPDATA%\PCDeck\config.json`, the deck profiles in `deck.json`, the sound list in `sounds.json` and the log in `log.txt`, all in the same folder.
 
 ## Protocol
 
@@ -264,7 +291,9 @@ Every message is a JSON object whose `t` field names its type. The connection st
 | both | `ls` | List a folder for the file browser |
 | phone → PC | `sp_play`, `sp_stop`, `sp_set` | Soundpad playback and settings |
 | PC → phone | `sp_cfg`, `sp_err` | Soundpad settings and playback errors |
-
+| PC → phone | `sync` | The full deck profile set or sound list (on connect and on every change) |
+| phone → PC | `sync_set` | The phone's edited profile set or sound list |
+| PC → phone | `nav` | Show a page, and optionally switch to a profile |
 ## Security
 
 PC Deck is built for a home network you trust. It can press keys, run commands and read folder listings on the PC, so:

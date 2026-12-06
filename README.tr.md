@@ -17,6 +17,7 @@ Android telefonunu Windows bilgisayarın için bir kontrol paneline çevirir: ca
 - [Bağlantı](#bağlantı)
 - [Deck kullanımı](#deck-kullanımı)
 - [Soundpad kullanımı](#soundpad-kullanımı)
+- [PC'den yönetim](#pcden-yönetim)
 - [Kaynaktan derleme](#kaynaktan-derleme)
 - [Proje yapısı](#proje-yapısı)
 - [Protokol](#protokol)
@@ -135,7 +136,7 @@ Telefon ve PC, küçük JSON mesajları taşıyan tek bir WebSocket üzerinden k
 
 ## Başlarken
 
-1. **PC sunucusunu derle ve başlat** ([Kaynaktan derleme](#kaynaktan-derleme) bölümüne bak), sonra `PCDeck.exe`'yi çalıştır. Küçük bir pencere eşleştirme PIN'ini, PC'nin Wi-Fi adresini ve USB durumunu gösterir; pencereyi kapatınca sistem tepsisinde çalışmaya devam eder.
+1. **PC sunucusunu derle ve başlat** ([Kaynaktan derleme](#kaynaktan-derleme) bölümüne bak), sonra `PCDeck.exe`'yi çalıştır. Penceredeki **Durum** sekmesi eşleştirme PIN'ini, PC'nin Wi-Fi adresini ve USB durumunu gösterir; pencereyi kapatınca sistem tepsisinde çalışmaya devam eder.
 2. **Uygulamayı telefona kur:** `gradlew installDebug` ile ya da `app-debug.apk` dosyasını kopyalayarak.
 3. **Uygulamayı aç.** USB kablosu takılıysa birkaç saniye içinde kendiliğinden bağlanır. Wi-Fi'de PC'yi kendisi bulur ve PIN'i bir kez sorar.
 
@@ -186,8 +187,30 @@ Sesi kendin de varsayılan hoparlörden duymak için **"Kendim de duyayım"** a�
 
 Ses eklemek için **Ses ekle**'ye (ya da **Düzenle**, sonra **+**) dokun, PC'deki dosyaya git ve üstüne dokun. Windows Media Foundation'ın açabildiği biçimler desteklenir: mp3, wav, m4a, aac, wma ve flac. Aynı anda birden fazla ses çalabilir.
 
-## Kaynaktan derleme
+## PC'den yönetim
 
+Ayar yapmak için telefonu elinize almanız gerekmez. PC penceresinde üç sekme vardır:
+
+![PC uygulamasının Deck sekmesi](docs/screenshots/pc-deck.png)
+
+<p align="center">
+  <img src="docs/screenshots/pc-soundpad.png" width="520" alt="PC uygulamasının Soundpad sekmesi">
+  <img src="docs/screenshots/pc-button-editor.png" width="300" alt="PC'de buton düzenleyici">
+</p>
+- **Durum** — bağlantı durumu, eşleştirme PIN'i, Wi-Fi adresi, USB durumu ve açılışta başlatma seçeneği.
+- **Deck** — profil oluşturma, yeniden adlandırma ve silme, ızgara boyutunu değiştirme; herhangi bir hücreye tıklayıp butonu düzenleme (etiket, eylem, simge, renk). Kısayollar tuşa basılarak yakalanabilir, uygulamalar Başlat menüsü listesinden ya da gözatarak seçilebilir.
+- **Soundpad** — normal dosya penceresiyle ses ekleme (birden çok dosya seçilebilir), ad, ses düzeyi ve renk düzenleme, çalma ve durdurma; ayrıca kablo aygıtı, kendini duyma ve genel ses düzeyi ayarları.
+
+Her şey iki yönde eşitlenir:
+
+- PC'de yapılan değişiklik bağlı tüm telefonlarda anında görünür; telefonda yapılan değişiklik de PC penceresine ve diğer telefonlara yansır.
+- Ana kopya PC'de durur; sonradan bağlanan telefon güncel profilleri ve sesleri kendiliğinden alır.
+- Telefon bağlı değilken telefonda düzenleme yaparsanız, bir sonraki bağlantıda bu değişiklikler PC'ye gönderilir.
+- **Telefonda göster** bağlı telefonları o profile ya da soundpad sayfasına geçirir.
+
+Düzenlemeler profil setinin ya da ses listesinin tamamını değiştirir ve son yazan kazanır: aynı anda hem PC'de hem de bağlı olmayan bir telefonda değişiklik yaparsanız, telefon yeniden bağlandığında telefondaki sürüm geçerli olur.
+
+## Kaynaktan derleme
 **PC sunucusu** — .NET 10 SDK gerekir:
 
 ```powershell
@@ -216,8 +239,12 @@ Hazır derlenmiş dosyalar [Releases](https://github.com/Webisso/pc-deck-ultimat
 windows/
   PCDeck.csproj
   src/
-    Program.cs     tepsi simgesi ve durum penceresi
-    Server.cs      WebSocket sunucusu, mesaj yönlendirme, yayın döngüleri, UDP keşif
+    Program.cs     tepsi simgesi ve ana pencere (durum, deck ve soundpad sekmeleri)
+    DeckPanel.cs   deck sekmesi: profiller, ızgara ve buton önizlemesi
+    SoundPanel.cs  soundpad sekmesi: ses listesi ve çalma ayarları
+    Dialogs.cs     buton düzenleyici, ses düzenleyici, uygulama seçici
+    Ui.cs          PC penceresinin ortak renkleri ve denetimleri
+    SyncStore.cs   profillerin ve seslerin ana kopyası, telefonlarla eşitlenir    Server.cs      WebSocket sunucusu, mesaj yönlendirme, yayın döngüleri, UDP keşif
     Stats.cs       işlemci / ekran kartı / bellek / disk / ağ ölçümleri
     Audio.cs       aygıtlar, ses düzeyleri, uygulama oturumları, varsayılan aygıt değiştirme
     Media.cs       çalan parça bilgisi, kapak resmi, oynatma kontrolleri
@@ -231,8 +258,8 @@ android/app/src/main/java/com/pcdeck/app/
   MainActivity.kt
   net/DeckClient.kt       bağlantı, keşif, yeniden bağlanma, tüm canlı durum
   data/Models.kt          mesaj ayrıştırma ve biçimlendirme yardımcıları
-  data/DeckStore.kt       deck profilleri (telefonda saklanır)
-  data/SoundStore.kt      soundpad listesi (telefonda saklanır)
+  data/DeckStore.kt       deck profilleri (yerel kopya, PC ile eşitlenir)
+  data/SoundStore.kt      soundpad listesi (yerel kopya, PC ile eşitlenir)
   ui/Root.kt              dock, sayfa kaydırıcı, bağlantı penceresi
   ui/StatsScreen.kt       1. sayfa
   ui/AudioScreen.kt       2. sayfa
@@ -243,7 +270,7 @@ android/app/src/main/java/com/pcdeck/app/
   ui/Symbols.kt           deck butonları için sembol seti
 ```
 
-Sunucu ayarları `%APPDATA%\PCDeck\config.json`, günlüğü `%APPDATA%\PCDeck\log.txt` dosyasındadır.
+Sunucu ayarları `%APPDATA%\PCDeck\config.json`, deck profilleri `deck.json`, ses listesi `sounds.json`, günlük ise `log.txt` dosyasındadır; hepsi aynı klasördedir.
 
 ## Protokol
 
@@ -262,7 +289,9 @@ Her mesaj, türünü `t` alanında taşıyan bir JSON nesnesidir. Bağlantı tel
 | iki yön | `ls` | Dosya gezgini için klasör listesi |
 | telefon → PC | `sp_play`, `sp_stop`, `sp_set` | Soundpad çalma ve ayarlar |
 | PC → telefon | `sp_cfg`, `sp_err` | Soundpad ayarları ve çalma hataları |
-
+| PC → telefon | `sync` | Deck profil setinin ya da ses listesinin tamamı (bağlanınca ve her değişiklikte) |
+| telefon → PC | `sync_set` | Telefonda düzenlenen profil seti ya da ses listesi |
+| PC → telefon | `nav` | Bir sayfayı gösterir, istenirse profile geçirir |
 ## Güvenlik
 
 PC Deck, güvendiğin bir ev ağı için tasarlandı. PC'de tuşlara basabilir, komut çalıştırabilir ve klasör içeriklerini okuyabilir; bu yüzden:
