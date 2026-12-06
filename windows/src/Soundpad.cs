@@ -194,9 +194,11 @@ sealed class SoundpadService
         });
     }
 
+    /// <summary>Çalan sesleri durdurur ve dosyayı baştan çalar (sesler üst üste binmez).</summary>
     public string? Play(string path, float gain)
     {
         if (!File.Exists(path)) return "Dosya bulunamadı: " + path;
+        StopAll();
         gain = Math.Clamp(gain, 0f, 2f);
         try
         {
@@ -261,7 +263,7 @@ sealed class SoundpadService
     public void StopAll()
     {
         List<Voice> list;
-        lock (_gate) list = _voices.ToList();
+        lock (_gate) { list = _voices.ToList(); _voices.Clear(); }
         foreach (var v in list)
         {
             try { v.Out.Stop(); } catch { }
