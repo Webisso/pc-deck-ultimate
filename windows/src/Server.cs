@@ -62,6 +62,7 @@ sealed class Server
         _cfg = cfg;
         _sound = new SoundpadService(cfg);
         Adb = new AdbBridge(cfg);
+        _sound.CableFound += OnCableFound;
         Store.Changed += (kind, source) =>
         {
             var msg = SyncMessage(kind);
@@ -71,14 +72,20 @@ sealed class Server
         };
     }
 
+    void OnCableFound()
+    {
+        Broadcast(J(_sound.State()));
+        SoundpadChanged?.Invoke();
+    }
+
     string SyncMessage(string kind) => $"{{\"t\":\"sync\",\"kind\":\"{kind}\",\"data\":{Store.Get(kind) ?? "null"}}}";
 
     /// <summary>Bağlı telefonları bir sayfaya (0 sistem, 1 ses, 2 deck, 3 soundpad) ve isteğe bağlı bir profile yönlendirir.</summary>
     public void Navigate(int page, string? profile = null) => Broadcast(J(new { t = "nav", page, profile = profile ?? "" }));
 
-    public void ConfigureSoundpad(string? device, bool? monitor, float? vol)
+    public void ConfigureSoundpad(string? device, bool? monitor, float? vol, string? mic = null, float? micVol = null)
     {
-        _sound.Configure(device, monitor, vol);
+        _sound.Configure(device, monitor, vol, mic, micVol);
         Broadcast(J(_sound.State()));
         SoundpadChanged?.Invoke();
     }
@@ -283,7 +290,9 @@ sealed class Server
                 ConfigureSoundpad(
                     m.TryGetProperty("device", out var dv) && dv.ValueKind == JsonValueKind.String ? dv.GetString() : null,
                     m.TryGetProperty("monitor", out var mv) && mv.ValueKind is JsonValueKind.True or JsonValueKind.False ? mv.GetBoolean() : null,
-                    m.TryGetProperty("vol", out var vv) && vv.ValueKind == JsonValueKind.Number ? (float)vv.GetDouble() : null);
+                    m.TryGetProperty("vol", out var vv) && vv.ValueKind == JsonValueKind.Number ? (float)vv.GetDouble() : null,
+                    m.TryGetProperty("mic", out var mc) && mc.ValueKind == JsonValueKind.String ? mc.GetString() : null,
+                    m.TryGetProperty("micVol", out var mcv) && mcv.ValueKind == JsonValueKind.Number ? (float)mcv.GetDouble() : null);
                 break;
             case "sync_set":
                 if (m.TryGetProperty("data", out var sd) && sd.ValueKind is JsonValueKind.Object or JsonValueKind.Array)

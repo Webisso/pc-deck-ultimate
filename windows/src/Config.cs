@@ -15,6 +15,10 @@ sealed class Config
     public bool SoundpadMonitor { get; set; } = true;
     public float SoundpadVolume { get; set; } = 1f;
 
+    /// <summary>Sanal kabloya aktarılan gerçek mikrofon (kayıt aygıtı). Boşsa aktarım yok.</summary>
+    public string? SoundpadMic { get; set; }
+    public float SoundpadMicVolume { get; set; } = 1f;
+
     public static string Dir
     {
         get

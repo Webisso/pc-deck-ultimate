@@ -22,6 +22,14 @@ sealed class SoundPanel : UserControl
     readonly TrackBar _volume = new() { Minimum = 0, Maximum = 100, TickFrequency = 10, AutoSize = false };
     readonly Label _volumeLabel = Ui.Lbl("", true);
     readonly List<string> _deviceIds = new();
+    // Giriş ayarları: sanal kabloya aktarılan gerçek mikrofon
+    readonly ComboBox _mic = new() { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat };
+    readonly TrackBar _micVolume = new() { Minimum = 0, Maximum = 200, TickFrequency = 20, AutoSize = false };
+    readonly Label _micVolumeLabel = Ui.Lbl("", true);
+    readonly List<string> _micIds = new();
+    readonly Label _hint = Ui.Lbl("", true, 8.5f);
+    readonly Label _micHint = Ui.Lbl("", true, 8.5f);
+    readonly Button _getCable = Ui.Btn("VB-CABLE indir (ücretsiz)…");
     JsonArray _doc = new();
     bool _loading;
 
@@ -41,9 +49,12 @@ sealed class SoundPanel : UserControl
         _volume.Dock = DockStyle.Top;
         _volume.Height = S(34);
         _monitor.Margin = new Padding(0, 4, 0, 6);
-        var hint = Ui.Lbl("Sesin mikrofondan duyulması için bir sanal kablo seçin (Voicemeeter Input, CABLE Input). " +
-                          "Sohbet uygulamasında mikrofon olarak kablonun çıkışını kullanın.", true, 8.5f);
-        hint.MaximumSize = new Size(S(560), 0);
+        _hint.MaximumSize = _micHint.MaximumSize = new Size(S(640), 0);
+        _mic.Dock = DockStyle.Top;
+        _mic.Margin = new Padding(0, 4, 0, 6);
+        _micVolume.Dock = DockStyle.Top;
+        _micVolume.Height = S(34);
+        _getCable.Margin = new Padding(0, 4, 0, 6);
         void Row(Control l, Control r)
         {
             int i = settings.RowCount++;
@@ -51,8 +62,12 @@ sealed class SoundPanel : UserControl
             settings.Controls.Add(l, 0, i);
             settings.Controls.Add(r, 1, i);
         }
-        Row(Ui.Lbl("Mikrofona giden aygıt", true), _device);
-        Row(new Label { AutoSize = true }, hint);
+        Row(Ui.Lbl("Sanal mikrofon", true), _device);
+        Row(new Label { AutoSize = true }, _hint);
+        Row(new Label { AutoSize = true }, _getCable);
+        Row(Ui.Lbl("Mikrofonum", true), _mic);
+        Row(new Label { AutoSize = true }, _micHint);
+        Row(_micVolumeLabel, _micVolume);
         Row(new Label { AutoSize = true }, _monitor);
         Row(_volumeLabel, _volume);
 
@@ -75,6 +90,21 @@ sealed class SoundPanel : UserControl
         del.Click += (_, _) => DeleteSelected();
         play.Click += (_, _) => PlaySelected();
         stop.Click += (_, _) => _server.Sound.StopAll();
+        _getCable.Click += (_, _) =>
+        {
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://vb-audio.com/Cable/") { UseShellExecute = true }); }
+            catch (Exception e) { Log.Write("open link: " + e.Message); }
+        };
+        _mic.DropDown += (_, _) => LoadDevices();
+        _mic.SelectedIndexChanged += (_, _) =>
+        {
+            if (!_loading && _mic.SelectedIndex >= 0) _server.ConfigureSoundpad(null, null, null, _micIds[_mic.SelectedIndex]);
+        };
+        _micVolume.ValueChanged += (_, _) =>
+        {
+            _micVolumeLabel.Text = $"Mikrofon düzeyi  {_micVolume.Value}%";
+            if (!_loading) _server.ConfigureSoundpad(null, null, null, null, _micVolume.Value / 100f);
+        };
         show.Click += (_, _) => _server.Navigate(3);
         _list.DoubleClick += (_, _) => EditSelected();
         _list.KeyDown += (_, e) =>
@@ -104,6 +134,8 @@ sealed class SoundPanel : UserControl
         };
         LoadSettings();
         Reload();
+        // Sekme her açıldığında aygıt listesi ve uyarılar tazelenir (ör. VB-CABLE yeni kurulduysa).
+        VisibleChanged += (_, _) => { if (Visible) LoadSettings(); };
     }
 
     void OnStoreChanged(string kind, object? source)
@@ -119,26 +151,94 @@ sealed class SoundPanel : UserControl
 
     void LoadDevices()
     {
-        string current = _server.Cfg.SoundpadDevice ?? "";
         bool was = _loading;
         _loading = true;
-        _device.Items.Clear();
-        _deviceIds.Clear();
-        _device.Items.Add("Yok (yalnızca hoparlör)");
-        _deviceIds.Add("");
+        Fill(_device, _deviceIds, DataFlow.Render, "Yok (yalnızca hoparlör)", _server.Cfg.SoundpadDevice ?? "");
+        Fill(_mic, _micIds, DataFlow.Capture, "Yok (yalnızca soundpad sesleri)", _server.Cfg.SoundpadMic ?? "");
+        _loading = was;
+        ShowHints();
+    }
+
+    static void Fill(ComboBox combo, List<string> ids, DataFlow flow, string none, string current)
+    {
+        combo.Items.Clear();
+        ids.Clear();
+        combo.Items.Add(none);
+        ids.Add("");
         try
         {
             using var en = new MMDeviceEnumerator();
-            foreach (var d in en.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active))
+            foreach (var d in en.EnumerateAudioEndPoints(flow, DeviceState.Active))
             {
-                _device.Items.Add(d.FriendlyName);
-                _deviceIds.Add(d.ID);
+                // Kablonun kendi kayıt ucunu kabloya geri beslemek yankı döngüsü yaratır; listelenmez.
+                bool cableEnd = flow == DataFlow.Capture &&
+                    (d.FriendlyName.Contains("CABLE Output", StringComparison.OrdinalIgnoreCase) ||
+                     d.FriendlyName.Contains("Voicemeeter Out", StringComparison.OrdinalIgnoreCase));
+                if (!cableEnd)
+                {
+                    combo.Items.Add(d.FriendlyName);
+                    ids.Add(d.ID);
+                }
                 d.Dispose();
             }
         }
         catch (Exception e) { Log.Write("soundpad devices: " + e.Message); }
-        _device.SelectedIndex = Math.Max(0, _deviceIds.IndexOf(current));
-        _loading = was;
+        combo.SelectedIndex = Math.Max(0, ids.IndexOf(current));
+    }
+
+    static string DefaultRenderId()
+    {
+        try
+        {
+            using var en = new MMDeviceEnumerator();
+            return en.HasDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia)
+                ? en.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia).ID : "";
+        }
+        catch { return ""; }
+    }
+
+    /// <summary>Seçime göre kullanıcıya ne yapması gerektiğini anlatır.</summary>
+    void ShowHints()
+    {
+        bool hasCable = _device.SelectedIndex > 0;
+        bool installed = SoundpadService.FindCable() != null;
+        bool hasVbCable = _device.Items.Cast<string>().Any(n => n.Contains("CABLE Input", StringComparison.OrdinalIgnoreCase));
+        // Seçilen aygıt Windows'un varsayılan çıkışıysa soundpad, PC'nin diğer bütün sesleriyle aynı hatta karışır.
+        bool shared = hasCable && _deviceIds[_device.SelectedIndex] == DefaultRenderId();
+        _getCable.Visible = (!hasCable && !installed) || (shared && !hasVbCable);
+        _mic.Enabled = _micVolume.Enabled = hasCable && !shared;
+        _monitor.Enabled = !shared;
+        _hint.ForeColor = shared ? Color.FromArgb(255, 159, 10) : Ui.Gray;
+        if (shared)
+        {
+            _hint.Text =
+                $"\"{_device.Text}\" aynı zamanda Windows'un varsayılan hoparlörü. Bu yüzden soundpad sesi her zaman kulaklığınıza da gelir " +
+                "(\"Kendim de duyayım\" kapatılamaz), mikrofon aktarımı kendinizi duymanıza yol açar ve PC'deki diğer sesler de mikrofona gidebilir. " +
+                "Soundpad için ayrı bir sanal aygıt gerekir: " +
+                (hasVbCable ? "yukarıdan \"CABLE Input\" seçin." : "VB-CABLE'ı kurun, sonra yukarıdan \"CABLE Input\" seçin.");
+            _micHint.ForeColor = Ui.Gray;
+            _micHint.Text = "Bu aygıtla mikrofon aktarımı kapalıdır (kendinizi duyardınız).";
+        }
+        else if (hasCable)
+        {
+            string name = SoundpadService.CableMicName(_device.Text);
+            _hint.Text = $"Discord, oyun vb. uygulamada mikrofon olarak \"{name}\" seçin. Soundpad sesleri oradan duyulur.";
+            string err = _server.Sound.MicError;
+            _micHint.ForeColor = err != "" ? Ui.Red : Ui.Gray;
+            _micHint.Text = err != "" ? "Mikrofon aktarılamadı: " + err
+                : _mic.SelectedIndex > 0 ? $"Kendi sesiniz de \"{name}\" üzerinden gider; yani tek aygıttan hem siz hem soundpad duyulur."
+                : "Kendi mikrofonunuzu seçin; sesiniz soundpad ile aynı aygıttan gitsin.";
+        }
+        else
+        {
+            _hint.Text = installed
+                ? "Yukarıdan sanal mikrofon aygıtını seçin (CABLE Input ya da Voicemeeter Input)."
+                : "Windows, bir uygulamanın gerçek mikrofona ses vermesine ya da kendi giriş aygıtını oluşturmasına izin vermez; " +
+                  "bunun için bir sanal ses sürücüsü gerekir. Ücretsiz VB-CABLE'ı kurun; PC Deck onu kendiliğinden bulup ayarlar. " +
+                  "Kurulana kadar sesler yalnızca hoparlörden çalar.";
+            _micHint.ForeColor = Ui.Gray;
+            _micHint.Text = "Önce sanal mikrofon aygıtı gerekir.";
+        }
     }
 
     void LoadSettings()
@@ -148,6 +248,8 @@ sealed class SoundPanel : UserControl
         _monitor.Checked = _server.Cfg.SoundpadMonitor;
         _volume.Value = Math.Clamp((int)Math.Round(_server.Cfg.SoundpadVolume * 100), 0, 100);
         _volumeLabel.Text = $"Genel ses düzeyi  {_volume.Value}%";
+        _micVolume.Value = Math.Clamp((int)Math.Round(_server.Cfg.SoundpadMicVolume * 100), 0, 200);
+        _micVolumeLabel.Text = $"Mikrofon düzeyi  {_micVolume.Value}%";
         _loading = false;
     }
 
