@@ -1,9 +1,11 @@
 package com.pcdeck.app.data
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.pcdeck.app.net.DeckClient
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -42,10 +44,21 @@ object DeckStore {
     val current: Profile? get() = profiles.firstOrNull { it.id == currentId } ?: profiles.firstOrNull()
 
     private lateinit var file: File
+    private lateinit var prefs: SharedPreferences
     private val io = Executors.newSingleThreadExecutor()
+
+    /**
+     * PC'ye henüz gönderilememiş yerel değişiklik var. Bağlanınca: dirty ise telefon PC'ye yazar,
+     * değilse PC'deki kopya alınır. Eşitleme öncesi sürümden kalan veriler dirty sayılır.
+     */
+    private var dirty: Boolean
+        get() = prefs.getBoolean("dirty_deck", false)
+        set(v) = prefs.edit().putBoolean("dirty_deck", v).apply()
 
     fun init(ctx: Context) {
         file = File(ctx.filesDir, "profiles.json")
+        prefs = ctx.getSharedPreferences("sync", Context.MODE_PRIVATE)
+        if (!prefs.contains("dirty_deck")) dirty = file.exists()
         val loaded = runCatching { load(file.readText()) }.getOrNull()
         if (loaded != null && loaded.first.isNotEmpty()) {
             profiles = loaded.first
@@ -58,7 +71,7 @@ object DeckStore {
     }
 
     fun select(id: String) {
-        if (profiles.any { it.id == id }) { currentId = id; save() }
+        if (id != currentId && profiles.any { it.id == id }) { currentId = id; save() }
     }
 
     fun update(p: Profile) {
@@ -86,7 +99,24 @@ object DeckStore {
         save()
     }
 
+    /** PC'den gelen eşitleme: PC'de veri yoksa ya da yerelde gönderilmemiş değişiklik varsa telefon yazar. */
+    fun onSync(remote: String?) {
+        if (remote == null || dirty) { dirty = !DeckClient.pushSync("deck", toJson()); return }
+        val loaded = runCatching { load(remote) }.getOrNull() ?: return
+        if (loaded.first.isEmpty()) { dirty = !DeckClient.pushSync("deck", toJson()); return }
+        profiles = loaded.first
+        currentId = loaded.second.takeIf { id -> profiles.any { it.id == id } } ?: profiles.first().id
+        val text = toJson()
+        io.execute { runCatching { file.writeText(text) } }
+    }
+
     private fun save() {
+        val root = toJson()
+        io.execute { runCatching { file.writeText(root) } }
+        if (!DeckClient.pushSync("deck", root)) dirty = true
+    }
+
+    private fun toJson(): String {
         val root = JSONObject().put("current", currentId).put("profiles", JSONArray().apply {
             profiles.forEach { p ->
                 put(JSONObject().put("id", p.id).put("name", p.name).put("rows", p.rows).put("cols", p.cols)
@@ -98,7 +128,7 @@ object DeckStore {
                     }))
             }
         }).toString()
-        io.execute { runCatching { file.writeText(root) } }
+        return root
     }
 
     private fun load(text: String): Pair<List<Profile>, String> {

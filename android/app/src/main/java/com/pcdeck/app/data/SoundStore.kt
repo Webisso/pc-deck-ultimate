@@ -1,9 +1,11 @@
 package com.pcdeck.app.data
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.pcdeck.app.net.DeckClient
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -23,15 +25,31 @@ object SoundStore {
     var sounds by mutableStateOf(listOf<Sound>()); private set
 
     private lateinit var file: File
+    private lateinit var prefs: SharedPreferences
     private val io = Executors.newSingleThreadExecutor()
+
+    /** Bkz. DeckStore.dirty. */
+    private var dirty: Boolean
+        get() = prefs.getBoolean("dirty_sounds", false)
+        set(v) = prefs.edit().putBoolean("dirty_sounds", v).apply()
 
     fun init(ctx: Context) {
         file = File(ctx.filesDir, "sounds.json")
-        sounds = runCatching {
-            JSONArray(file.readText()).objects().map {
-                Sound(it.getString("id"), it.optString("name"), it.optString("path"), it.optDouble("vol", 1.0).toFloat(), it.optInt("color"))
-            }
-        }.getOrDefault(emptyList())
+        prefs = ctx.getSharedPreferences("sync", Context.MODE_PRIVATE)
+        if (!prefs.contains("dirty_sounds")) dirty = file.exists()
+        sounds = runCatching { parse(file.readText()) }.getOrDefault(emptyList())
+    }
+
+    private fun parse(text: String) = JSONArray(text).objects().map {
+        Sound(it.getString("id"), it.optString("name"), it.optString("path"), it.optDouble("vol", 1.0).toFloat(), it.optInt("color"))
+    }
+
+    /** PC'den gelen eşitleme: PC'de veri yoksa ya da yerelde gönderilmemiş değişiklik varsa telefon yazar. */
+    fun onSync(remote: String?) {
+        if (remote == null || dirty) { dirty = !DeckClient.pushSync("sounds", toJson()); return }
+        sounds = runCatching { parse(remote) }.getOrNull() ?: return
+        val text = toJson()
+        io.execute { runCatching { file.writeText(text) } }
     }
 
     fun put(s: Sound) {
@@ -45,11 +63,14 @@ object SoundStore {
     }
 
     private fun save() {
-        val text = JSONArray().apply {
-            sounds.forEach {
-                put(JSONObject().put("id", it.id).put("name", it.name).put("path", it.path).put("vol", it.vol.toDouble()).put("color", it.color))
-            }
-        }.toString()
+        val text = toJson()
         io.execute { runCatching { file.writeText(text) } }
+        if (!DeckClient.pushSync("sounds", text)) dirty = true
     }
+
+    private fun toJson(): String = JSONArray().apply {
+        sounds.forEach {
+            put(JSONObject().put("id", it.id).put("name", it.name).put("path", it.path).put("vol", it.vol.toDouble()).put("color", it.color))
+        }
+    }.toString()
 }

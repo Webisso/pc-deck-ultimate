@@ -82,6 +82,9 @@ fun PcDeckApp() {
         var showConnection by remember { mutableStateOf(false) }
         // Wi-Fi'de PIN istenirse pencereyi kendiliğinden aç.
         LaunchedEffect(DeckClient.needPin) { if (DeckClient.needPin) showConnection = true }
+        LaunchedEffect(DeckClient.navTick) {
+            if (DeckClient.navTick > 0) pager.animateScrollToPage(DeckClient.navPage.coerceIn(0, Pages.size - 1))
+        }
 
         BoxWithConstraints(Modifier.fillMaxSize()) {
             Wallpaper()

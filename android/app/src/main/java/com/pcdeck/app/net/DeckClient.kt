@@ -16,8 +16,10 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.pcdeck.app.data.AppEntry
 import com.pcdeck.app.data.AudioState
+import com.pcdeck.app.data.DeckStore
 import com.pcdeck.app.data.DirListing
 import com.pcdeck.app.data.MediaState
+import com.pcdeck.app.data.SoundStore
 import com.pcdeck.app.data.Stats
 import com.pcdeck.app.data.objects
 import kotlinx.coroutines.CompletableDeferred
@@ -35,6 +37,7 @@ import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import org.json.JSONObject
+import org.json.JSONTokener
 import java.io.File
 import java.net.DatagramPacket
 import java.net.DatagramSocket
@@ -81,6 +84,14 @@ object DeckClient {
     var spVol by mutableStateOf(1f); private set
     var spError by mutableStateOf(""); private set
     var dir by mutableStateOf<DirListing?>(null); private set
+
+    /** PC "Telefonda göster" dediğinde açılacak sayfa; navTick her istekte artar. */
+    var navPage by mutableStateOf(0); private set
+    var navTick by mutableStateOf(0); private set
+
+    /** Deck ya da soundpad verisinin tamamını PC'ye yazar. Gönderilemediyse false döner. */
+    fun pushSync(kind: String, json: String): Boolean =
+        send(JSONObject().put("t", "sync_set").put("kind", kind).put("data", JSONTokener(json).nextValue()))
 
     fun ls(path: String) {
         send(JSONObject().put("t", "ls").put("path", path))
@@ -203,7 +214,8 @@ object DeckClient {
                     val o = JSONObject(text)
                     if (!result.isCompleted) {
                         when (o.optString("t")) {
-                            "welcome" -> { name = o.optString("name"); result.complete(Outcome.Ok) }
+                            // ws burada atanır: hemen ardından gelen "sync" yanıtlanabilsin.
+                            "welcome" -> { name = o.optString("name"); ws = webSocket; result.complete(Outcome.Ok) }
                             "denied" -> { result.complete(Outcome.Denied); webSocket.close(1000, null) }
                         }
                         return
@@ -311,6 +323,22 @@ object DeckClient {
                 spDevice = o.optString("device")
                 spMonitor = o.optBoolean("monitor", true)
                 spVol = o.optDouble("vol", 1.0).toFloat()
+            }
+            "sync" -> {
+                val data = if (o.isNull("data")) null else o.get("data").toString()
+                when (o.optString("kind")) {
+                    "deck" -> main.post { DeckStore.onSync(data) }
+                    "sounds" -> main.post { SoundStore.onSync(data) }
+                }
+            }
+            "nav" -> {
+                val page = o.optInt("page")
+                val profile = o.optString("profile")
+                main.post {
+                    if (profile.isNotBlank()) DeckStore.select(profile)
+                    navPage = page
+                    navTick++
+                }
             }
             "sp_err" -> o.optString("msg").let { main.post { spError = it } }
             "ls" -> DirListing.parse(o).let { main.post { dir = it } }
