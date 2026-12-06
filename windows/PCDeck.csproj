@@ -10,7 +10,7 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <AssemblyName>PCDeck</AssemblyName>
     <RootNamespace>PCDeck</RootNamespace>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <NoWarn>$(NoWarn);IDE1006;CA1416;WFO5001</NoWarn>
   </PropertyGroup>
