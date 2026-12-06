@@ -185,9 +185,11 @@ Windows does not let a program inject audio into a physical microphone, so the s
 3. In Discord, your game, or whatever you use, set the microphone to the cable's recording end — `CABLE Output` or `Voicemeeter Out B1`.
 4. To send your own voice down the same path, route your real microphone into the cable too (in Voicemeeter, send the hardware input to B1).
 
+**Your own microphone on the same device.** In the PC app's Soundpad tab, pick your real microphone under **"Mikrofonum"**. PC Deck then feeds your voice into the cable as well, so the cable's recording end carries both you and the soundpad and you only need to select one microphone in your chat app. If a cable is installed, PC Deck selects it by itself; if none is found, the tab shows a link to download VB-CABLE.
+
 Leave **"Kendim de duyayım"** on to hear the sound yourself through your default speakers. With no cable selected, sounds simply play through the speakers.
 
-To add a sound, tap **Ses ekle** (or **Düzenle** then **+**), browse to the file on the PC and tap it. Supported formats are whatever Windows Media Foundation can decode: mp3, wav, m4a, aac, wma and flac. Several sounds can play at once.
+To add a sound, tap **Ses ekle** (or **Düzenle** then **+**), browse to the file on the PC and tap it. Supported formats are whatever Windows Media Foundation can decode: mp3, wav, m4a, aac, wma and flac. Playing a sound stops whatever was playing and starts the new one from the beginning, so sounds never pile up.
 
 ## Managing from the PC
 
@@ -294,6 +296,7 @@ Every message is a JSON object whose `t` field names its type. The connection st
 | PC → phone | `sync` | The full deck profile set or sound list (on connect and on every change) |
 | phone → PC | `sync_set` | The phone's edited profile set or sound list |
 | PC → phone | `nav` | Show a page, and optionally switch to a profile |
+
 ## Security
 
 PC Deck is built for a home network you trust. It can press keys, run commands and read folder listings on the PC, so:
@@ -313,6 +316,8 @@ PC Deck is built for a home network you trust. It can press keys, run commands a
 | Server says the port could not be opened | Something else is using 8765; change `Port` in the config file |
 | No CPU temperature | Expected — see below |
 | Soundpad plays but nobody hears it | The chat app's microphone must be the cable's recording end, and a cable device must be selected in soundpad settings |
+| The "hear it myself" switch does nothing, or you hear your own voice | The soundpad's device is also Windows' default speaker (common with Voicemeeter), so the soundpad shares a channel with all other PC audio. Make your real speakers or headset the Windows default and keep the virtual device for the soundpad only — in Voicemeeter, turn **B** on and **A** off on the Virtual Input strip. The Soundpad tab shows an orange warning in this situation |
+| Discord drops or garbles soundpad sounds | Its noise suppression (Krisp) treats anything that is not speech as noise. In Voice & Video set noise suppression to none, turn off echo cancellation and automatic gain control, and set the input sensitivity by hand |
 | A sound will not play | A red error line appears at the top of the soundpad page; the format may not be supported by Windows |
 | Build fails with "Unable to establish loopback connection" | Set `TEMP` and `TMP` to a short path without spaces before running Gradle |
 

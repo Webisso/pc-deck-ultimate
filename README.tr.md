@@ -183,9 +183,11 @@ Windows bir programın gerçek mikrofona ses basmasına izin vermez. Bu yüzden 
 3. Discord'da, oyunda ya da kullandığın uygulamada mikrofon olarak kablonun kayıt ucunu seç: `CABLE Output` ya da `Voicemeeter Out B1`.
 4. Kendi sesinin de aynı yoldan gitmesi için gerçek mikrofonunu da kabloya yönlendir (Voicemeeter'da donanım girişini B1'e gönder).
 
-Sesi kendin de varsayılan hoparlörden duymak için **"Kendim de duyayım"** açık kalsın. Kablo seçilmemişse sesler yalnızca hoparlörden çalar.
+Sesi kendin de varsayılan hoparlörden duymak için **Kendi mikrofonun da aynı aygıtta.** PC uygulamasının Soundpad sekmesinde **"Mikrofonum"** altından gerçek mikrofonunu seç. PC Deck sesini de kabloya aktarır; böylece kablonun kayıt ucu hem seni hem soundpad'i taşır ve sohbet uygulamasında tek bir mikrofon seçmen yeter. Kurulu bir kablo varsa PC Deck onu kendiliğinden seçer; yoksa sekmede VB-CABLE indirme bağlantısı görünür.
 
-Ses eklemek için **Ses ekle**'ye (ya da **Düzenle**, sonra **+**) dokun, PC'deki dosyaya git ve üstüne dokun. Windows Media Foundation'ın açabildiği biçimler desteklenir: mp3, wav, m4a, aac, wma ve flac. Aynı anda birden fazla ses çalabilir.
+**"Kendim de duyayım"** açık kalsın. Kablo seçilmemişse sesler yalnızca hoparlörden çalar.
+
+Ses eklemek için **Ses ekle**'ye (ya da **Düzenle**, sonra **+**) dokun, PC'deki dosyaya git ve üstüne dokun. Windows Media Foundation'ın açabildiği biçimler desteklenir: mp3, wav, m4a, aac, wma ve flac. Bir sesi çalmak, o an çalanı durdurur ve yenisini baştan başlatır; sesler üst üste binmez.
 
 ## PC'den yönetim
 
@@ -292,6 +294,7 @@ Her mesaj, türünü `t` alanında taşıyan bir JSON nesnesidir. Bağlantı tel
 | PC → telefon | `sync` | Deck profil setinin ya da ses listesinin tamamı (bağlanınca ve her değişiklikte) |
 | telefon → PC | `sync_set` | Telefonda düzenlenen profil seti ya da ses listesi |
 | PC → telefon | `nav` | Bir sayfayı gösterir, istenirse profile geçirir |
+
 ## Güvenlik
 
 PC Deck, güvendiğin bir ev ağı için tasarlandı. PC'de tuşlara basabilir, komut çalıştırabilir ve klasör içeriklerini okuyabilir; bu yüzden:
@@ -311,6 +314,8 @@ PC Deck, güvendiğin bir ev ağı için tasarlandı. PC'de tuşlara basabilir, 
 | Sunucu portun açılamadığını söylüyor | 8765'i başka bir program kullanıyor; ayar dosyasındaki `Port` değerini değiştir |
 | İşlemci sıcaklığı yok | Beklenen durum — aşağıya bak |
 | Soundpad çalıyor ama kimse duymuyor | Sohbet uygulamasının mikrofonu kablonun kayıt ucu olmalı ve soundpad ayarlarında bir kablo aygıtı seçilmiş olmalı |
+| "Kendim de duyayım" bir şey değiştirmiyor ya da kendi sesini duyuyorsun | Soundpad'in aygıtı aynı zamanda Windows'un varsayılan hoparlörü (Voicemeeter'da sık görülür); soundpad PC'nin diğer bütün sesleriyle aynı kanalı paylaşıyor. Windows'un varsayılan çıkışını gerçek hoparlörün ya da kulaklığın yap, sanal aygıtı yalnızca soundpad'e bırak — Voicemeeter'da Virtual Input şeridinde **B**'yi aç, **A**'yı kapat. Bu durumda Soundpad sekmesi turuncu bir uyarı gösterir |
+| Discord soundpad seslerini kesiyor ya da bozuyor | Gürültü engelleme (Krisp) konuşma olmayan her şeyi gürültü sayar. Ses ve Görüntü ayarlarında gürültü engellemeyi kapat, yankı engellemeyi ve otomatik kazanç kontrolünü kapat, giriş hassasiyetini elle ayarla |
 | Bir ses çalmıyor | Soundpad sayfasının üstünde kırmızı bir hata satırı çıkar; biçim Windows tarafından desteklenmiyor olabilir |
 | Derleme "Unable to establish loopback connection" hatası veriyor | Gradle'ı çalıştırmadan önce `TEMP` ve `TMP` değişkenlerini kısa, boşluksuz bir yola ayarla |
 
