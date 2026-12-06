@@ -36,7 +36,10 @@ object SoundStore {
     fun init(ctx: Context) {
         file = File(ctx.filesDir, "sounds.json")
         prefs = ctx.getSharedPreferences("sync", Context.MODE_PRIVATE)
-        if (!prefs.contains("dirty_sounds")) dirty = file.exists()
+        if (!prefs.contains("dirty_sounds")) {
+            dirty = file.exists()
+            prefs.edit().putBoolean("merge_sounds", file.exists()).apply()
+        }
         sounds = runCatching { parse(file.readText()) }.getOrDefault(emptyList())
     }
 
@@ -46,6 +49,18 @@ object SoundStore {
 
     /** PC'den gelen eşitleme: PC'de veri yoksa ya da yerelde gönderilmemiş değişiklik varsa telefon yazar. */
     fun onSync(remote: String?) {
+        if (prefs.getBoolean("merge_sounds", false)) {
+            // İlk eşitleme: PC'de eklenmiş sesleri kaybetmeden telefondakilerle birleştir.
+            val pc = remote?.let { runCatching { parse(it) }.getOrNull() }.orEmpty()
+            val extra = pc.filter { s -> sounds.none { it.id == s.id } }
+            if (extra.isNotEmpty()) {
+                sounds = sounds + extra
+                val text = toJson()
+                io.execute { runCatching { file.writeText(text) } }
+            }
+            prefs.edit().putBoolean("merge_sounds", false).apply()
+            dirty = true
+        }
         if (remote == null || dirty) { dirty = !DeckClient.pushSync("sounds", toJson()); return }
         sounds = runCatching { parse(remote) }.getOrNull() ?: return
         val text = toJson()

@@ -58,7 +58,11 @@ object DeckStore {
     fun init(ctx: Context) {
         file = File(ctx.filesDir, "profiles.json")
         prefs = ctx.getSharedPreferences("sync", Context.MODE_PRIVATE)
-        if (!prefs.contains("dirty_deck")) dirty = file.exists()
+        if (!prefs.contains("dirty_deck")) {
+            // Eşitleme öncesi sürümden kalan veri: ilk eşitlemede PC'dekiyle birleştirilir.
+            dirty = file.exists()
+            prefs.edit().putBoolean("merge_deck", file.exists()).apply()
+        }
         val loaded = runCatching { load(file.readText()) }.getOrNull()
         if (loaded != null && loaded.first.isNotEmpty()) {
             profiles = loaded.first
@@ -101,6 +105,18 @@ object DeckStore {
 
     /** PC'den gelen eşitleme: PC'de veri yoksa ya da yerelde gönderilmemiş değişiklik varsa telefon yazar. */
     fun onSync(remote: String?) {
+        if (prefs.getBoolean("merge_deck", false)) {
+            // İlk eşitleme: PC'de oluşturulmuş profilleri kaybetmeden telefondakilerle birleştir.
+            val pc = remote?.let { runCatching { load(it) }.getOrNull() }?.first.orEmpty()
+            val extra = pc.filter { p -> profiles.none { it.id == p.id } }
+            if (extra.isNotEmpty()) {
+                profiles = profiles + extra
+                val text = toJson()
+                io.execute { runCatching { file.writeText(text) } }
+            }
+            prefs.edit().putBoolean("merge_deck", false).apply()
+            dirty = true
+        }
         if (remote == null || dirty) { dirty = !DeckClient.pushSync("deck", toJson()); return }
         val loaded = runCatching { load(remote) }.getOrNull() ?: return
         if (loaded.first.isEmpty()) { dirty = !DeckClient.pushSync("deck", toJson()); return }
