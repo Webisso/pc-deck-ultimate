@@ -1,4 +1,4 @@
-package com.pcdeck.app.ui
+package com.webisso.webideck.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -40,12 +40,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.pcdeck.app.data.AppEntry
-import com.pcdeck.app.data.DeckAction
-import com.pcdeck.app.data.DeckButton
-import com.pcdeck.app.data.DeckStore
-import com.pcdeck.app.data.Profile
-import com.pcdeck.app.net.DeckClient
+import com.webisso.webideck.data.AppEntry
+import com.webisso.webideck.data.DeckAction
+import com.webisso.webideck.data.DeckButton
+import com.webisso.webideck.data.DeckStore
+import com.webisso.webideck.data.Profile
+import com.webisso.webideck.net.DeckClient
 
 private val ActionTypes = listOf(
     "hotkey" to "Kısayol", "open" to "Uygulama", "web" to "Web", "media" to "Medya",

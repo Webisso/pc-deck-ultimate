@@ -1,4 +1,4 @@
-package com.pcdeck.app.ui
+package com.webisso.webideck.ui
 
 import android.os.SystemClock
 import android.view.HapticFeedbackConstants
@@ -64,9 +64,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.pcdeck.app.net.DeckClient
+import com.webisso.webideck.net.DeckClient
 
 /** iOS sistem renkleri (koyu tema). */
 object C {
@@ -380,4 +388,76 @@ fun FilledAction(text: String, modifier: Modifier = Modifier, color: Color = C.B
         modifier.clip(RoundedCornerShape(14.dp)).background(color).bounceClick(onClick = onClick).padding(horizontal = 18.dp, vertical = 13.dp),
         Alignment.Center,
     ) { T(text, 16, weight = FontWeight.SemiBold) }
+}
+
+/**
+ * Sürükle-bırak durumu (deck butonları ve soundpad tuşları): öğelerin ekrandaki yerleri,
+ * sürüklenen öğe ve parmağın o ana kadarki kayması.
+ */
+class DragState {
+    val bounds = mutableStateMapOf<String, Rect>()
+    var key by mutableStateOf<String?>(null)
+    var offset by mutableStateOf(Offset.Zero)
+
+    /** Sürüklenen öğenin merkezinin üstünde durduğu öğe. */
+    val target: String?
+        get() {
+            val k = key ?: return null
+            val center = (bounds[k] ?: return null).center + offset
+            return bounds.entries.firstOrNull { it.key != k && it.value.contains(center) }?.key
+        }
+}
+
+/** Öğenin dış değiştiricisi: yerini kaydeder; sürüklenirken parmağı izler ve diğerlerinin üstünde çizilir. */
+@Composable
+fun Modifier.dragItem(state: DragState, key: String): Modifier {
+    DisposableEffect(state, key) {
+        onDispose {
+            state.bounds.remove(key)
+            if (state.key == key) state.key = null
+        }
+    }
+    val dragging = state.key == key
+    return this
+        .zIndex(if (dragging) 1f else 0f)
+        .onGloballyPositioned { state.bounds[key] = it.boundsInRoot() }
+        .graphicsLayer {
+            if (dragging) {
+                translationX = state.offset.x
+                translationY = state.offset.y
+                scaleX = 1.06f
+                scaleY = 1.06f
+                alpha = 0.92f
+            }
+        }
+}
+
+/**
+ * Uzun basıp sürükleme. Tıklamadan sonra zincire eklenir ki kısa dokunuş tıklama olarak kalsın;
+ * uzun basıştan sonraki hareket tüketildiği için sayfa kaydırması ya da tıklama tetiklenmez.
+ * Bırakılan yerde başka bir öğe varsa onDrop çağrılır.
+ */
+@Composable
+fun Modifier.dragHandle(state: DragState, key: String, enabled: Boolean, onDrop: (from: String, to: String) -> Unit): Modifier {
+    if (!enabled) return this
+    val drop by rememberUpdatedState(onDrop)
+    val view = LocalView.current
+    return pointerInput(state, key) {
+        detectDragGesturesAfterLongPress(
+            onDragStart = {
+                state.offset = Offset.Zero
+                state.key = key
+                view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            },
+            onDragEnd = {
+                val target = state.target
+                state.key = null
+                if (target != null) drop(key, target)
+            },
+            onDragCancel = { state.key = null },
+        ) { change, amount ->
+            change.consume()
+            state.offset += amount
+        }
+    }
 }

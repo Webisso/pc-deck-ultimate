@@ -1,11 +1,11 @@
-package com.pcdeck.app.data
+package com.webisso.webideck.data
 
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.pcdeck.app.net.DeckClient
+import com.webisso.webideck.net.DeckClient
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -86,6 +86,17 @@ object DeckStore {
     fun setButton(profileId: String, key: String, button: DeckButton?) {
         val p = profiles.firstOrNull { it.id == profileId } ?: return
         update(p.copy(buttons = if (button == null) p.buttons - key else p.buttons + (key to button)))
+    }
+
+    /** Butonu başka bir hücreye taşır; hedef doluysa ikisi yer değiştirir. */
+    fun moveButton(profileId: String, from: String, to: String) {
+        val p = profiles.firstOrNull { it.id == profileId } ?: return
+        val a = p.buttons[from] ?: return
+        if (from == to) return
+        val b = p.buttons[to]
+        var moved = p.buttons - from - to + (to to a)
+        if (b != null) moved = moved + (from to b)
+        update(p.copy(buttons = moved))
     }
 
     fun add(name: String): Profile {

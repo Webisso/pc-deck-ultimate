@@ -1,11 +1,11 @@
-package com.pcdeck.app.data
+package com.webisso.webideck.data
 
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.pcdeck.app.net.DeckClient
+import com.webisso.webideck.net.DeckClient
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -69,6 +69,15 @@ object SoundStore {
 
     fun put(s: Sound) {
         sounds = if (sounds.any { it.id == s.id }) sounds.map { if (it.id == s.id) s else it } else sounds + s
+        save()
+    }
+
+    /** Sesi, hedef sesin sırasına taşır. */
+    fun move(fromId: String, toId: String) {
+        val from = sounds.indexOfFirst { it.id == fromId }
+        val to = sounds.indexOfFirst { it.id == toId }
+        if (from < 0 || to < 0 || from == to) return
+        sounds = sounds.toMutableList().apply { add(to, removeAt(from)) }
         save()
     }
 

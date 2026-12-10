@@ -1,4 +1,4 @@
-package com.pcdeck.app.ui
+package com.webisso.webideck.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -56,9 +56,9 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.pcdeck.app.data.Sound
-import com.pcdeck.app.data.SoundStore
-import com.pcdeck.app.net.DeckClient
+import com.webisso.webideck.data.Sound
+import com.webisso.webideck.data.SoundStore
+import com.webisso.webideck.net.DeckClient
 import kotlin.math.roundToInt
 
 @Composable
@@ -68,6 +68,8 @@ fun SoundpadScreen() {
     var adding by remember { mutableStateOf(false) }
     var settings by remember { mutableStateOf(false) }
     val sounds = SoundStore.sounds
+    val drag = remember { DragState() }
+    val dropId = drag.target
 
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -97,7 +99,10 @@ fun SoundpadScreen() {
                 verticalArrangement = Arrangement.spacedBy(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 items(sounds, key = { it.id }) { s ->
-                    Pad(s, editing) { if (editing) editSound = s else DeckClient.playSound(s.path, s.vol) }
+                    Pad(
+                        s, editing, Modifier.dragItem(drag, s.id), highlight = dropId == s.id,
+                        drag = Modifier.dragHandle(drag, s.id, editing) { from, to -> SoundStore.move(from, to) },
+                    ) { if (editing) editSound = s else DeckClient.playSound(s.path, s.vol) }
                 }
                 if (editing) item(key = "add") {
                     val shape = RoundedCornerShape(22.dp)
@@ -124,12 +129,17 @@ fun SoundpadScreen() {
 }
 
 @Composable
-private fun Pad(s: Sound, editing: Boolean, onClick: () -> Unit) {
+private fun Pad(
+    s: Sound, editing: Boolean, modifier: Modifier = Modifier,
+    highlight: Boolean = false, drag: Modifier = Modifier, onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(22.dp)
     val color = C.palette(s.color)
     Box(
-        Modifier.aspectRatio(1.2f).clip(RoundedCornerShape(22.dp))
+        modifier.aspectRatio(1.2f).clip(shape)
             .background(Brush.verticalGradient(listOf(lerp(color, Color.White, 0.12f), lerp(color, Color.Black, 0.22f))))
-            .bounceClick(onClick = onClick),
+            .then(if (highlight) Modifier.border(2.5.dp, Color.White, shape) else Modifier)
+            .bounceClick(onClick = onClick).then(drag),
         Alignment.Center,
     ) {
         Column(Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {

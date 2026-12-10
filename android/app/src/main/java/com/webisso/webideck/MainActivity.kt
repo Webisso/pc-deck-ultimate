@@ -1,4 +1,4 @@
-package com.pcdeck.app
+package com.webisso.webideck
 
 import android.app.Application
 import android.os.Bundle
@@ -9,15 +9,16 @@ import androidx.activity.enableEdgeToEdge
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import com.pcdeck.app.data.DeckStore
-import com.pcdeck.app.net.DeckClient
-import com.pcdeck.app.ui.PcDeckApp
+import com.webisso.webideck.data.DeckStore
+import com.webisso.webideck.net.DeckClient
+import com.webisso.webideck.ui.WebiDeckApp
 
 class App : Application() {
     override fun onCreate() {
         super.onCreate()
         DeckStore.init(this)
-        com.pcdeck.app.data.SoundStore.init(this)
+        com.webisso.webideck.data.LayoutStore.init(this)
+        com.webisso.webideck.data.SoundStore.init(this)
         DeckClient.init(this)
     }
 }
@@ -28,7 +29,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         hideSystemBars()
-        setContent { PcDeckApp() }
+        setContent { WebiDeckApp() }
     }
 
     override fun onStart() {

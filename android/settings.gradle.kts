@@ -13,5 +13,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "PCDeck"
+rootProject.name = "WebiDeck"
 include(":app")

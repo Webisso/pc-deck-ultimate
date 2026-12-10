@@ -1,4 +1,4 @@
-package com.pcdeck.app.ui
+package com.webisso.webideck.ui
 
 import android.os.SystemClock
 import androidx.compose.foundation.Image
@@ -54,25 +54,25 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.pcdeck.app.data.AudioState
-import com.pcdeck.app.data.Endpoint
-import com.pcdeck.app.data.MediaState
-import com.pcdeck.app.data.Session
-import com.pcdeck.app.data.fmtTime
-import com.pcdeck.app.net.DeckClient
+import com.webisso.webideck.data.AudioState
+import com.webisso.webideck.data.Endpoint
+import com.webisso.webideck.data.MediaState
+import com.webisso.webideck.data.Session
+import com.webisso.webideck.data.fmtTime
+import com.webisso.webideck.net.DeckClient
 import kotlinx.coroutines.delay
 import org.json.JSONObject
 import kotlin.math.roundToInt
 
-private fun sendVol(target: String, id: String, v: Float) {
+internal fun sendVol(target: String, id: String, v: Float) {
     DeckClient.send(JSONObject().put("t", "vol").put("target", target).put("id", id).put("v", v.toDouble()))
 }
 
-private fun sendMute(target: String, id: String, m: Boolean) {
+internal fun sendMute(target: String, id: String, m: Boolean) {
     DeckClient.send(JSONObject().put("t", "mute").put("target", target).put("id", id).put("m", m))
 }
 
-private fun sendMedia(cmd: String) {
+internal fun sendMedia(cmd: String) {
     DeckClient.send(JSONObject().put("t", "media").put("cmd", cmd))
 }
 
@@ -257,7 +257,7 @@ private fun EndpointCard(
 }
 
 @Composable
-private fun MuteButton(muted: Boolean, onIcon: ImageVector, offIcon: ImageVector, size: Dp, onClick: () -> Unit) {
+internal fun MuteButton(muted: Boolean, onIcon: ImageVector, offIcon: ImageVector, size: Dp, onClick: () -> Unit) {
     Box(
         Modifier.size(size).clip(RoundedCornerShape(size * 0.32f)).background(if (muted) C.Red else C.Fill).bounceClick(onClick = onClick),
         Alignment.Center,

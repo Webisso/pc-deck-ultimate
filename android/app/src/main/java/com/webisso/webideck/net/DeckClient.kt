@@ -1,4 +1,4 @@
-package com.pcdeck.app.net
+package com.webisso.webideck.net
 
 import android.content.Context
 import android.content.SharedPreferences
@@ -14,14 +14,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import com.pcdeck.app.data.AppEntry
-import com.pcdeck.app.data.AudioState
-import com.pcdeck.app.data.DeckStore
-import com.pcdeck.app.data.DirListing
-import com.pcdeck.app.data.MediaState
-import com.pcdeck.app.data.SoundStore
-import com.pcdeck.app.data.Stats
-import com.pcdeck.app.data.objects
+import com.webisso.webideck.data.AppEntry
+import com.webisso.webideck.data.AudioState
+import com.webisso.webideck.data.DeckStore
+import com.webisso.webideck.data.DirListing
+import com.webisso.webideck.data.LayoutStore
+import com.webisso.webideck.data.Procs
+import com.webisso.webideck.data.Weather
+import com.webisso.webideck.data.MediaState
+import com.webisso.webideck.data.SoundStore
+import com.webisso.webideck.data.Stats
+import com.webisso.webideck.data.objects
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -85,8 +88,13 @@ object DeckClient {
     var spError by mutableStateOf(""); private set
     var dir by mutableStateOf<DirListing?>(null); private set
 
-    /** PC "Telefonda göster" dediğinde açılacak sayfa; navTick her istekte artar. */
-    var navPage by mutableStateOf(0); private set
+    var procs by mutableStateOf<Procs?>(null); private set
+    var weather by mutableStateOf<Weather?>(null); private set
+
+    /** PC "Telefonda göster" dediğinde açılacak sayfa (kimliği, yoksa türü) ve slayt; navTick her istekte artar. */
+    var navKind = ""; private set
+    var navId = ""; private set
+    var navSlide = 0; private set
     var navTick by mutableStateOf(0); private set
 
     /** Deck ya da soundpad verisinin tamamını PC'ye yazar. Gönderilemediyse false döner. */
@@ -268,7 +276,7 @@ object DeckClient {
         DatagramSocket().use { s ->
             s.broadcast = true
             s.soTimeout = 300
-            val data = "PCDECK?".toByteArray()
+            val data = "WEBIDECK?".toByteArray()
             val targets = LinkedHashSet<InetAddress>()
             targets += InetAddress.getByName("255.255.255.255")
             for (ni in NetworkInterface.getNetworkInterfaces()) {
@@ -309,6 +317,8 @@ object DeckClient {
                     upHist.push(s.netUp.toFloat())
                 }
             }
+            "procs" -> Procs.parse(o).let { main.post { procs = it } }
+            "weather" -> Weather.parse(o).let { main.post { weather = it } }
             "audio" -> AudioState.parse(o).let { main.post { audio = it } }
             "media" -> MediaState.parse(o).let { main.post { media = it } }
             "art" -> {
@@ -329,14 +339,19 @@ object DeckClient {
                 when (o.optString("kind")) {
                     "deck" -> main.post { DeckStore.onSync(data) }
                     "sounds" -> main.post { SoundStore.onSync(data) }
+                    "layout" -> main.post { LayoutStore.onSync(data) }
                 }
             }
             "nav" -> {
-                val page = o.optInt("page")
+                val kind = o.optString("kind")
+                val id = o.optString("id")
+                val slide = o.optInt("slide")
                 val profile = o.optString("profile")
                 main.post {
                     if (profile.isNotBlank()) DeckStore.select(profile)
-                    navPage = page
+                    navKind = kind
+                    navId = id
+                    navSlide = slide
                     navTick++
                 }
             }

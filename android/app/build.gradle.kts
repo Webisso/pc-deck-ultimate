@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "com.pcdeck.app"
+    namespace = "com.webisso.webideck"
     compileSdk = 35
     buildToolsVersion = "36.0.0"
 

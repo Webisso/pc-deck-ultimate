@@ -1,4 +1,4 @@
-package com.pcdeck.app.ui
+package com.webisso.webideck.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -47,10 +47,11 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.TextUnitType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
-import com.pcdeck.app.data.DeckButton
-import com.pcdeck.app.data.DeckStore
-import com.pcdeck.app.data.Profile
-import com.pcdeck.app.net.DeckClient
+import androidx.compose.ui.zIndex
+import com.webisso.webideck.data.DeckButton
+import com.webisso.webideck.data.DeckStore
+import com.webisso.webideck.data.Profile
+import com.webisso.webideck.net.DeckClient
 import org.json.JSONObject
 
 private fun run(b: DeckButton) {
@@ -98,12 +99,24 @@ fun DeckScreen() {
         }
 
         val gap = 10.dp
+        val drag = remember { DragState() }
+        val dropKey = drag.target
         Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap)) {
             repeat(profile.rows) { r ->
-                Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                // Sürüklenen butonun satırı diğer satırların üstünde çizilir.
+                Row(
+                    Modifier.weight(1f).fillMaxWidth().zIndex(if (drag.key?.startsWith("$r,") == true) 1f else 0f),
+                    horizontalArrangement = Arrangement.spacedBy(gap),
+                ) {
                     repeat(profile.cols) { c ->
                         val key = "$r,$c"
-                        DeckCell(profile.buttons[key], editing, Modifier.weight(1f).fillMaxHeight()) {
+                        DeckCell(
+                            profile.buttons[key], editing, Modifier.weight(1f).fillMaxHeight().dragItem(drag, key),
+                            highlight = dropKey == key,
+                            drag = Modifier.dragHandle(drag, key, editing && profile.buttons[key] != null) { from, to ->
+                                DeckStore.moveButton(profile.id, from, to)
+                            },
+                        ) {
                             val b = profile.buttons[key]
                             if (editing || b == null) { editing = true; editKey = key } else run(b)
                         }
@@ -130,12 +143,18 @@ fun DeckScreen() {
 }
 
 @Composable
-private fun DeckCell(button: DeckButton?, editing: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun DeckCell(
+    button: DeckButton?, editing: Boolean, modifier: Modifier,
+    highlight: Boolean = false, drag: Modifier = Modifier, onClick: () -> Unit,
+) {
     val shape = RoundedCornerShape(22.dp)
     if (button == null) {
         Box(
             modifier.clip(shape).background(Color(if (editing) 0x1AFFFFFF else 0x0DFFFFFF))
-                .then(if (editing) Modifier.border(1.dp, Color(0x40FFFFFF), shape) else Modifier)
+                .then(
+                    if (highlight) Modifier.border(2.5.dp, Color.White, shape)
+                    else if (editing) Modifier.border(1.dp, Color(0x40FFFFFF), shape) else Modifier,
+                )
                 .bounceClick(enabled = editing, onClick = onClick),
             Alignment.Center,
         ) { if (editing) Icon(Icons.Rounded.Add, null, Modifier.size(26.dp), C.Label2) }
@@ -144,7 +163,12 @@ private fun DeckCell(button: DeckButton?, editing: Boolean, modifier: Modifier, 
     val color = C.palette(button.color)
     val bg = if (button.iconType == "app") Brush.verticalGradient(listOf(Color(0x3DFFFFFF), Color(0x1FFFFFFF)))
     else Brush.verticalGradient(listOf(lerp(color, Color.White, 0.12f), lerp(color, Color.Black, 0.22f)))
-    BoxWithConstraints(modifier.clip(shape).background(bg).bounceClick(onClick = onClick), Alignment.Center) {
+    BoxWithConstraints(
+        modifier.clip(shape).background(bg)
+            .then(if (highlight) Modifier.border(2.5.dp, Color.White, shape) else Modifier)
+            .bounceClick(onClick = onClick).then(drag),
+        Alignment.Center,
+    ) {
         val compact = maxHeight < 76.dp
         val iconSize = (min(maxWidth, maxHeight) * if (compact) 0.5f else 0.4f).coerceIn(20.dp, 64.dp)
         Column(Modifier.padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
