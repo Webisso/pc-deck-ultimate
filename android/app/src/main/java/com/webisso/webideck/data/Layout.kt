@@ -12,6 +12,8 @@ import java.util.concurrent.Executors
 data class Widget(
     val id: String, val type: String, val style: String,
     val x: Int, val y: Int, val w: Int, val h: Int, val text: String,
+    /** "display" widget: ekran ("" = birincil, "*" = widget içinde seçilir, yoksa ekran kimliği) ve buton görünümünün hedef çözünürlüğü. */
+    val display: String = "", val rw: Int = 0, val rh: Int = 0,
 )
 
 data class Slide(val id: String, val widgets: List<Widget>)
@@ -72,6 +74,7 @@ object LayoutStore {
                                 x = x, y = y,
                                 w = w.optInt("w", 1).coerceIn(1, cols - x), h = w.optInt("h", 1).coerceIn(1, rows - y),
                                 text = w.optString("text"),
+                                display = w.optString("display"), rw = w.optInt("rw", 0), rh = w.optInt("rh", 0),
                             )
                         },
                     )
@@ -142,5 +145,25 @@ data class Weather(
             o.optJSONArray("hourly").objects().map { WeatherHour(it.optString("h"), it.num("temp"), it.num("code"), it.num("pop"), it.optBoolean("night")) },
             o.optJSONArray("daily").objects().map { WeatherDay(it.optString("d"), it.num("hi"), it.num("lo"), it.num("code"), it.num("pop")) },
         )
+    }
+}
+
+data class DisplayMode(val w: Int, val h: Int) {
+    val label get() = "$w×$h"
+}
+
+/** PC'ye bağlı bir ekran: o anki çözünürlüğü ve Windows'un desteklediği çözünürlükler (büyükten küçüğe). */
+data class Display(
+    val id: String, val name: String, val primary: Boolean, val w: Int, val h: Int, val hz: Int, val modes: List<DisplayMode>,
+) {
+    val current get() = DisplayMode(w, h)
+
+    companion object {
+        fun parseList(o: JSONObject): List<Display> = o.optJSONArray("list").objects().map { d ->
+            Display(
+                d.optString("id"), d.optString("name"), d.optBoolean("primary"), d.optInt("w"), d.optInt("h"), d.optInt("hz"),
+                d.optJSONArray("modes").objects().map { DisplayMode(it.optInt("w"), it.optInt("h")) }.filter { it.w > 0 && it.h > 0 },
+            )
+        }
     }
 }

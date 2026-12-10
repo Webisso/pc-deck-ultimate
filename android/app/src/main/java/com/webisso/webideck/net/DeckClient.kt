@@ -18,6 +18,7 @@ import com.webisso.webideck.data.AppEntry
 import com.webisso.webideck.data.AudioState
 import com.webisso.webideck.data.DeckStore
 import com.webisso.webideck.data.DirListing
+import com.webisso.webideck.data.Display
 import com.webisso.webideck.data.LayoutStore
 import com.webisso.webideck.data.Procs
 import com.webisso.webideck.data.Weather
@@ -90,6 +91,14 @@ object DeckClient {
 
     var procs by mutableStateOf<Procs?>(null); private set
     var weather by mutableStateOf<Weather?>(null); private set
+    var displays by mutableStateOf<List<Display>>(emptyList()); private set
+    /** Son çözünürlük değişikliği hatası; yeni ekran listesi gelince temizlenir. */
+    var displayErr by mutableStateOf(""); private set
+
+    fun setDisplay(id: String, w: Int, h: Int) {
+        displayErr = ""
+        send(JSONObject().put("t", "display_set").put("id", id).put("w", w).put("h", h))
+    }
 
     /** PC "Telefonda göster" dediğinde açılacak sayfa (kimliği, yoksa türü) ve slayt; navTick her istekte artar. */
     var navKind = ""; private set
@@ -321,6 +330,8 @@ object DeckClient {
             }
             "procs" -> Procs.parse(o).let { main.post { procs = it } }
             "weather" -> Weather.parse(o).let { main.post { weather = it } }
+            "displays" -> Display.parseList(o).let { main.post { displays = it; displayErr = "" } }
+            "display_err" -> o.optString("msg").let { main.post { displayErr = it } }
             "audio" -> AudioState.parse(o).let { main.post { audio = it } }
             "media" -> MediaState.parse(o).let { main.post { media = it } }
             "art" -> {

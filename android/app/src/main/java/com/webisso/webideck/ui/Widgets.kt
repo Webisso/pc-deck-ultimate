@@ -102,6 +102,7 @@ fun WidgetView(w: Widget, modifier: Modifier) {
         "procs" -> ProcsWidget(w.style, modifier)
         "sysinfo" -> SysInfoWidget(modifier)
         "note" -> NoteWidget(w.text, modifier)
+        "display" -> DisplayWidget(w, modifier)
         else -> Placeholder(modifier)
     }
 }
