@@ -12,7 +12,7 @@
     <RootNamespace>WebiDeck</RootNamespace>
     <Product>WebiDeck</Product>
     <Company>Webisso</Company>
-    <Version>2.0.1</Version>
+    <Version>2.1.0</Version>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <NoWarn>$(NoWarn);IDE1006;CA1416;WFO5001;WFO1000</NoWarn>
   </PropertyGroup>
