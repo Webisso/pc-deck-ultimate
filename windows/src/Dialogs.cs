@@ -343,11 +343,12 @@ sealed class ButtonDialog : DarkForm
 sealed class SoundDialog : DarkForm
 {
     readonly TextBox _name = new() { MaxLength = 30 }, _path = new();
-    readonly TrackBar _vol = new() { Minimum = 0, Maximum = 100, TickFrequency = 10, AutoSize = false };
+    readonly SlimSlider _vol = new() { Minimum = 0, Maximum = 100 };
     readonly Label _volLabel = Ui.Lbl("", true);
     int _color;
 
     public JsonObject Result { get; private set; }
+    public bool Deleted { get; private set; }
 
     public SoundDialog(JsonObject sound, Server server)
     {
@@ -376,9 +377,10 @@ sealed class SoundDialog : DarkForm
         _path.Text = sound.Str("path");
         _color = sound.Int("color");
         _vol.Value = Math.Clamp((int)Math.Round(sound.Dbl("vol", 1) * 100), 0, 100);
-        _vol.Height = S(34);
+        _vol.Height = S(30);
+        _vol.Margin = new Padding(0, 6, 0, 8);
         _vol.Dock = DockStyle.Top;
-        void ShowVol() => _volLabel.Text = $"Ses düzeyi  {_vol.Value}%";
+        void ShowVol() => _volLabel.Text = $"Ses  {_vol.Value}%";
         _vol.ValueChanged += (_, _) => ShowVol();
         ShowVol();
 
@@ -402,7 +404,9 @@ sealed class SoundDialog : DarkForm
         var test = Ui.Btn("Dene");
         var cancel = Ui.Btn("Vazgeç");
         cancel.DialogResult = DialogResult.Cancel;
-        buttons.Controls.AddRange(new Control[] { save, test, cancel });
+        var del = Ui.Btn("Kaldır", Color.FromArgb(110, 40, 36));
+        del.Click += (_, _) => { Deleted = true; DialogResult = DialogResult.OK; };
+        buttons.Controls.AddRange(new Control[] { save, test, cancel, del });
         Controls.Add(buttons);
         AcceptButton = save;
         CancelButton = cancel;

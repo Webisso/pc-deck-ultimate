@@ -5,137 +5,28 @@ using NAudio.CoreAudioApi;
 
 namespace PCDeck;
 
-/// <summary>PC'den soundpad yönetimi: ses listesi ve çalma ayarları. Değişiklikler telefona anında gider.</summary>
-sealed class SoundPanel : UserControl
+/// <summary>
+/// PC'den soundpad yönetimi; telefondaki Soundpad sayfasıyla aynı düzen: renkli tuş ızgarası,
+/// üstte durdur / ayarlar / düzenle. Tuşa tıklayınca ses çalar; düzenleme kipinde ya da sağ tıkla
+/// düzenlenir, sürükleyerek sıralanır. Değişiklikler telefona anında gider.
+/// </summary>
+sealed class SoundPanel : Canvas
 {
     public const string AudioFilter = "Ses dosyaları|*.mp3;*.wav;*.m4a;*.aac;*.wma;*.flac;*.ogg;*.opus;*.mp4|Tüm dosyalar|*.*";
 
     readonly Server _server;
     readonly SynchronizationContext _ui = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
-    readonly ListView _list = new()
-    {
-        Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, MultiSelect = false, HideSelection = false,
-        BorderStyle = BorderStyle.None, BackColor = Ui.Card, ForeColor = Color.White, HeaderStyle = ColumnHeaderStyle.Nonclickable,
-    };
-    readonly ComboBox _device = new() { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat };
-    readonly CheckBox _monitor = new() { Text = "Kendim de duyayım", AutoSize = true, ForeColor = Color.White };
-    readonly TrackBar _volume = new() { Minimum = 0, Maximum = 100, TickFrequency = 10, AutoSize = false };
-    readonly Label _volumeLabel = Ui.Lbl("", true);
-    readonly List<string> _deviceIds = new();
-    // Giriş ayarları: sanal kabloya aktarılan gerçek mikrofon
-    readonly ComboBox _mic = new() { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat };
-    readonly TrackBar _micVolume = new() { Minimum = 0, Maximum = 200, TickFrequency = 20, AutoSize = false };
-    readonly Label _micVolumeLabel = Ui.Lbl("", true);
-    readonly List<string> _micIds = new();
-    readonly Label _hint = Ui.Lbl("", true, 8.5f);
-    readonly Label _micHint = Ui.Lbl("", true, 8.5f);
-    readonly Button _getCable = Ui.Btn("VB-CABLE indir (ücretsiz)…");
+    readonly ContextMenuStrip _menu = new();
     JsonArray _doc = new();
-    bool _loading;
+    bool _editing;
+    float _scroll, _maxScroll;
 
     public SoundPanel(Server server)
     {
         _server = server;
-        Dock = DockStyle.Fill;
-        BackColor = Ui.Bg;
-        int S(int v) => LogicalToDeviceUnits(v);
-
-        // --- Ayarlar
-        var settings = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2, Padding = new Padding(0, 0, 0, S(10)) };
-        settings.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, S(170)));
-        settings.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        _device.Dock = DockStyle.Top;
-        _device.Margin = new Padding(0, 4, 0, 6);
-        _volume.Dock = DockStyle.Top;
-        _volume.Height = S(34);
-        _monitor.Margin = new Padding(0, 4, 0, 6);
-        _hint.MaximumSize = _micHint.MaximumSize = new Size(S(640), 0);
-        _mic.Dock = DockStyle.Top;
-        _mic.Margin = new Padding(0, 4, 0, 6);
-        _micVolume.Dock = DockStyle.Top;
-        _micVolume.Height = S(34);
-        _getCable.Margin = new Padding(0, 4, 0, 6);
-        void Row(Control l, Control r)
-        {
-            int i = settings.RowCount++;
-            settings.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            settings.Controls.Add(l, 0, i);
-            settings.Controls.Add(r, 1, i);
-        }
-        Row(Ui.Lbl("Sanal mikrofon", true), _device);
-        Row(new Label { AutoSize = true }, _hint);
-        Row(new Label { AutoSize = true }, _getCable);
-        Row(Ui.Lbl("Mikrofonum", true), _mic);
-        Row(new Label { AutoSize = true }, _micHint);
-        Row(_micVolumeLabel, _micVolume);
-        Row(new Label { AutoSize = true }, _monitor);
-        Row(_volumeLabel, _volume);
-
-        // --- Liste
-        _list.Columns.Add("Ad", S(190));
-        _list.Columns.Add("Ses", S(60));
-        _list.Columns.Add("Dosya", S(420));
-
-        var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, Padding = new Padding(0, S(10), 0, 0) };
-        Button add = Ui.Btn("Ses ekle…", Ui.Blue), edit = Ui.Btn("Düzenle"), del = Ui.Btn("Sil"),
-            play = Ui.Btn("▶  Çal"), stop = Ui.Btn("■  Durdur"), show = Ui.Btn("Telefonda göster");
-        buttons.Controls.AddRange(new Control[] { add, edit, del, play, stop, show });
-
-        Controls.Add(_list);
-        Controls.Add(buttons);
-        Controls.Add(settings);
-
-        add.Click += (_, _) => AddSounds();
-        edit.Click += (_, _) => EditSelected();
-        del.Click += (_, _) => DeleteSelected();
-        play.Click += (_, _) => PlaySelected();
-        stop.Click += (_, _) => _server.Sound.StopAll();
-        _getCable.Click += (_, _) =>
-        {
-            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://vb-audio.com/Cable/") { UseShellExecute = true }); }
-            catch (Exception e) { Log.Write("open link: " + e.Message); }
-        };
-        _mic.DropDown += (_, _) => LoadDevices();
-        _mic.SelectedIndexChanged += (_, _) =>
-        {
-            if (!_loading && _mic.SelectedIndex >= 0) _server.ConfigureSoundpad(null, null, null, _micIds[_mic.SelectedIndex]);
-        };
-        _micVolume.ValueChanged += (_, _) =>
-        {
-            _micVolumeLabel.Text = $"Mikrofon düzeyi  {_micVolume.Value}%";
-            if (!_loading) _server.ConfigureSoundpad(null, null, null, null, _micVolume.Value / 100f);
-        };
-        show.Click += (_, _) => _server.Navigate(3);
-        _list.DoubleClick += (_, _) => EditSelected();
-        _list.KeyDown += (_, e) =>
-        {
-            if (e.KeyCode == Keys.Delete) DeleteSelected();
-            else if (e.KeyCode is Keys.Enter or Keys.Space) PlaySelected();
-        };
-
-        _device.DropDown += (_, _) => LoadDevices();
-        _device.SelectedIndexChanged += (_, _) =>
-        {
-            if (!_loading && _device.SelectedIndex >= 0) _server.ConfigureSoundpad(_deviceIds[_device.SelectedIndex], null, null);
-        };
-        _monitor.CheckedChanged += (_, _) => { if (!_loading) _server.ConfigureSoundpad(null, _monitor.Checked, null); };
-        _volume.ValueChanged += (_, _) =>
-        {
-            _volumeLabel.Text = $"Genel ses düzeyi  {_volume.Value}%";
-            if (!_loading) _server.ConfigureSoundpad(null, null, _volume.Value / 100f);
-        };
-
         _server.Store.Changed += OnStoreChanged;
-        _server.SoundpadChanged += OnSettingsChanged;
-        Disposed += (_, _) =>
-        {
-            _server.Store.Changed -= OnStoreChanged;
-            _server.SoundpadChanged -= OnSettingsChanged;
-        };
-        LoadSettings();
+        Disposed += (_, _) => _server.Store.Changed -= OnStoreChanged;
         Reload();
-        // Sekme her açıldığında aygıt listesi ve uyarılar tazelenir (ör. VB-CABLE yeni kurulduysa).
-        VisibleChanged += (_, _) => { if (Visible) LoadSettings(); };
     }
 
     void OnStoreChanged(string kind, object? source)
@@ -144,9 +35,334 @@ sealed class SoundPanel : UserControl
         _ui.Post(_ => { if (!IsDisposed) Reload(); }, null);
     }
 
+    void Reload()
+    {
+        try { _doc = JsonNode.Parse(_server.Store.Get("sounds") ?? "")?.AsArray() ?? new JsonArray(); }
+        catch { _doc = new JsonArray(); }
+        Invalidate();
+    }
+
+    void Commit()
+    {
+        _server.Store.Set("sounds", _doc.ToJsonString(), this);
+        Invalidate();
+    }
+
+    JsonObject? Find(string id) => _doc.OfType<JsonObject>().FirstOrDefault(s => s.Str("id") == id);
+
+    // --- İşlemler
+
+    void AddSounds()
+    {
+        using var d = new OpenFileDialog { Title = "Ses dosyası seç", Filter = AudioFilter, Multiselect = true };
+        if (d.ShowDialog(this) != DialogResult.OK) return;
+        foreach (var file in d.FileNames)
+        {
+            var name = Path.GetFileNameWithoutExtension(file);
+            _doc.Add(new JsonObject
+            {
+                ["id"] = Guid.NewGuid().ToString(), ["name"] = name.Length > 30 ? name[..30] : name, ["path"] = file,
+                ["vol"] = 1.0, ["color"] = _doc.Count,
+            });
+        }
+        _scroll = float.MaxValue; // yeni eklenenler görünsün
+        Commit();
+    }
+
+    void Edit(string id)
+    {
+        var s = Find(id);
+        if (s == null) return;
+        using var d = new SoundDialog(s, _server);
+        if (d.ShowDialog(this) != DialogResult.OK) return;
+        int i = _doc.IndexOf(s);
+        if (d.Deleted) _doc.RemoveAt(i);
+        else _doc[i] = d.Result;
+        Commit();
+    }
+
+    void Delete(string id)
+    {
+        var s = Find(id);
+        if (s == null) return;
+        if (MessageBox.Show(this, $"\"{s.Str("name")}\" kaldırılsın mı? (Dosya silinmez.)", "Sesi kaldır",
+                MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        _doc.Remove(s);
+        Commit();
+    }
+
+    void Play(string id)
+    {
+        var s = Find(id);
+        if (s == null) return;
+        string path = s.Str("path");
+        float vol = (float)s.Dbl("vol", 1);
+        Task.Run(() =>
+        {
+            var err = _server.Sound.Play(path, vol);
+            if (err != null) _ui.Post(_ => { if (!IsDisposed) MessageBox.Show(this, err, "Ses çalınamadı"); }, null);
+        });
+    }
+
+    void PadMenu(string id)
+    {
+        _menu.Items.Clear();
+        _menu.Items.Add("Çal", null, (_, _) => Play(id));
+        _menu.Items.Add("Düzenle", null, (_, _) => Edit(id));
+        _menu.Items.Add("Kaldır", null, (_, _) => Delete(id));
+        _menu.Show(this, MouseAt);
+    }
+
+    void OpenSettings()
+    {
+        using var d = new SoundSettingsDialog(_server);
+        d.ShowDialog(this);
+    }
+
+    /// <summary>Sürüklenen tuş, bırakıldığı tuşun sırasına geçer.</summary>
+    protected override void OnDrop(object source, object target)
+    {
+        if (source is not string from || target is not string to) return;
+        var a = Find(from);
+        var b = Find(to);
+        if (a == null || b == null) return;
+        int index = _doc.IndexOf(b);
+        _doc.Remove(a);
+        _doc.Insert(Math.Min(index, _doc.Count), a);
+        Commit();
+    }
+
+    protected override void OnMouseWheel(MouseEventArgs e)
+    {
+        base.OnMouseWheel(e);
+        _scroll -= e.Delta / 120f * S(60);
+        Invalidate();
+    }
+
+    // --- Çizim
+
+    protected override void Draw(Graphics g)
+    {
+        float gap = S(10), top = S(ChipH) + gap;
+
+        Txt(g, "Soundpad", F(22, true), Color.White, new RectangleF(S(6), 0, S(200), S(ChipH)));
+        float x = Width;
+        x = Chip(g, x, 0, _editing ? "Bitti" : "Düzenle", _editing, () => { _editing = !_editing; Invalidate(); }, fromRight: true).X - S(8);
+        x = Chip(g, x, 0, "Ayarlar", false, OpenSettings, Ui.IcTune, fromRight: true).X - S(8);
+        x = Chip(g, x, 0, "Durdur", false, _server.Sound.StopAll, Ui.IcStop, fromRight: true).X - S(8);
+        if (x > S(360)) Chip(g, x, 0, "Telefonda göster", false, () => _server.Navigate(3), Ui.IcPhone, fromRight: true);
+
+        var sounds = _doc.OfType<JsonObject>().ToList();
+        if (sounds.Count == 0)
+        {
+            float cy = top + (Height - top) / 2;
+            Wave(g, new RectangleF(0, cy - S(96), Width, S(48)), Ui.Label3);
+            Txt(g, "Henüz ses yok", F(20, true), Color.White, new RectangleF(0, cy - S(36), Width, S(30)), StringAlignment.Center);
+            Txt(g, "PC'deki bir ses dosyasını seçerek başlayın", F(14), Ui.Label2, new RectangleF(0, cy - S(4), Width, S(24)), StringAlignment.Center);
+            var size = Measure(g, "Ses ekle", F(14, true));
+            float w = S(14) * 2 + S(16) + S(6) + size.Width;
+            Chip(g, (Width - w) / 2, cy + S(36), "Ses ekle", true, AddSounds, Ui.IcAdd);
+            return;
+        }
+
+        // Izgara: telefondaki gibi en az 120 genişlikte, 1.2 oranlı tuşlar; sonda "ekle" tuşu.
+        int cols = Math.Max(1, (int)((Width + gap) / (S(120) + gap)));
+        float cw = (Width - gap * (cols - 1)) / cols, ch = cw / 1.2f;
+        int count = sounds.Count + 1, rows = (count + cols - 1) / cols;
+        var view = new RectangleF(0, top, Width, Height - top);
+        _maxScroll = Math.Max(0, rows * (ch + gap) - gap - view.Height);
+        _scroll = Math.Clamp(_scroll, 0, _maxScroll);
+
+        string? dragId = DragTag as string;
+        RectangleF dragRect = default;
+        JsonObject? dragged = null;
+        g.SetClip(view);
+        for (int i = 0; i < count; i++)
+        {
+            var rect = new RectangleF(i % cols * (cw + gap), top - _scroll + i / cols * (ch + gap), cw, ch);
+            if (rect.Bottom < view.Top || rect.Top > view.Bottom) continue;
+            var hit = RectangleF.Intersect(rect, view);
+            if (i == sounds.Count)
+            {
+                EmptyTile(g, rect, Hot(hit));
+                AddHit(hit, AddSounds);
+                continue;
+            }
+            var s = sounds[i];
+            string id = s.Str("id");
+            bool target = dragId != null && dragId != id && hit.Contains(MouseAt);
+            if (id == dragId)
+            {
+                dragRect = rect;
+                dragged = s;
+                Fill(g, rect, 22, Color.FromArgb(0x0D, 255, 255, 255));
+            }
+            else
+            {
+                DrawPad(g, rect, s);
+                if (Hot(hit)) Fill(g, rect, 22, Color.FromArgb(0x1C, 255, 255, 255));
+            }
+            if (target) Stroke(g, RectangleF.Inflate(rect, -S(1), -S(1)), 21, Color.White, S(2.5f));
+            AddHit(hit, () => { if (_editing) Edit(id); else Play(id); }, () => PadMenu(id), id, drag: true);
+        }
+        g.ResetClip();
+
+        if (dragged != null)
+        {
+            var ghost = dragRect;
+            ghost.Offset(MouseAt.X - DownAt.X, MouseAt.Y - DownAt.Y);
+            ghost.Inflate(-cw * 0.03f, -ch * 0.03f);
+            Fill(g, RectangleF.Inflate(ghost, S(3), S(3)), 24, Color.FromArgb(0x50, 0, 0, 0));
+            DrawPad(g, ghost, dragged);
+            Stroke(g, ghost, 22, Color.FromArgb(0xB0, 255, 255, 255), S(1.5f));
+        }
+    }
+
+    void DrawPad(Graphics g, RectangleF rect, JsonObject s)
+    {
+        Tile(g, rect, Ui.PaletteAt(s.Int("color")));
+        var font = F(12, true);
+        string name = s.Str("name");
+        float labelH = Math.Min(Measure(g, name, font, rect.Width - S(16)).Height, font.GetHeight(g) * 2);
+        float icon = S(30), total = icon + S(6) + labelH, y = rect.Y + (rect.Height - total) / 2;
+        Wave(g, new RectangleF(rect.X, y, rect.Width, icon), Color.White);
+        Txt(g, name, font, Color.White, new RectangleF(rect.X + S(8), y + icon + S(6), rect.Width - S(16), labelH + 1),
+            StringAlignment.Center, StringAlignment.Near, wrap: true);
+        if (_editing)
+        {
+            var badge = new RectangleF(rect.Right - S(28), rect.Y + S(6), S(22), S(22));
+            Fill(g, badge, 11, Color.FromArgb(0x99, 0, 0, 0));
+            Icon(g, Ui.IcEdit, 11, Color.White, badge);
+        }
+    }
+}
+
+/// <summary>Soundpad ayarları (telefondaki "Soundpad ayarları" sayfasının karşılığı): ses düzeyi, sanal mikrofon, mikrofon aktarımı.</summary>
+sealed class SoundSettingsDialog : DarkForm
+{
+    readonly Server _server;
+    readonly ComboBox _device = new() { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat };
+    readonly ComboBox _mic = new() { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat };
+    readonly CheckBox _monitor = new() { Text = "Kendim de duyayım (ses varsayılan hoparlörden de çalar)", AutoSize = true, ForeColor = Color.White };
+    readonly SlimSlider _volume = new() { Minimum = 0, Maximum = 100 };
+    readonly SlimSlider _micVolume = new() { Minimum = 0, Maximum = 200 };
+    readonly Label _volumeLabel = Ui.Section(""), _micVolumeLabel = Ui.Section("");
+    readonly Label _hint = Ui.Lbl("", true, 8.5f), _micHint = Ui.Lbl("", true, 8.5f);
+    readonly Button _getCable = Ui.Btn("VB-CABLE indir (ücretsiz)…");
+    readonly List<string> _deviceIds = new(), _micIds = new();
+    bool _loading, _self;
+
+    public SoundSettingsDialog(Server server)
+    {
+        _server = server;
+        Text = "Soundpad ayarları";
+        FormBorderStyle = FormBorderStyle.FixedDialog;
+        MaximizeBox = MinimizeBox = false;
+        ShowInTaskbar = false;
+        StartPosition = FormStartPosition.CenterParent;
+        Padding = new Padding(S(20), S(6), S(20), S(18));
+        AutoSize = true;
+        AutoSizeMode = AutoSizeMode.GrowAndShrink;
+
+        int width = S(500);
+        var table = new TableLayoutPanel { AutoSize = true, ColumnCount = 1, Location = new Point(S(20), S(6)) };
+        table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, width));
+        void Row(Control c)
+        {
+            table.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            table.Controls.Add(c, 0, table.RowCount++);
+        }
+        foreach (var c in new Control[] { _device, _mic, _volume, _micVolume })
+        {
+            c.Dock = DockStyle.Top;
+            c.Margin = new Padding(0, 0, 0, 6);
+        }
+        _volume.Height = _micVolume.Height = S(30);
+        _hint.MaximumSize = _micHint.MaximumSize = new Size(width, 0);
+        _hint.Margin = _micHint.Margin = new Padding(0, 0, 0, 4);
+        _getCable.Margin = new Padding(0, 4, 0, 0);
+        _monitor.Margin = new Padding(0, S(16), 0, 0);
+        var close = Ui.Btn("Kapat", Ui.Blue);
+        close.DialogResult = DialogResult.OK;
+        close.Margin = new Padding(0, S(18), 0, 0);
+
+        Row(_volumeLabel);
+        Row(_volume);
+        Row(Ui.Section("Sanal mikrofon"));
+        Row(_device);
+        Row(_hint);
+        Row(_getCable);
+        Row(Ui.Section("Mikrofonum"));
+        Row(_mic);
+        Row(_micHint);
+        Row(_micVolumeLabel);
+        Row(_micVolume);
+        Row(_monitor);
+        Row(close);
+        Controls.Add(table);
+        AcceptButton = CancelButton = close;
+
+        _getCable.Click += (_, _) =>
+        {
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://vb-audio.com/Cable/") { UseShellExecute = true }); }
+            catch (Exception e) { Log.Write("open link: " + e.Message); }
+        };
+        _device.DropDown += (_, _) => LoadDevices();
+        _device.SelectedIndexChanged += (_, _) =>
+        {
+            if (!_loading && _device.SelectedIndex >= 0) Apply(() => _server.ConfigureSoundpad(_deviceIds[_device.SelectedIndex], null, null), true);
+        };
+        _mic.DropDown += (_, _) => LoadDevices();
+        _mic.SelectedIndexChanged += (_, _) =>
+        {
+            if (!_loading && _mic.SelectedIndex >= 0) Apply(() => _server.ConfigureSoundpad(null, null, null, _micIds[_mic.SelectedIndex]), true);
+        };
+        _monitor.CheckedChanged += (_, _) => { if (!_loading) Apply(() => _server.ConfigureSoundpad(null, _monitor.Checked, null)); };
+        _volume.ValueChanged += (_, _) =>
+        {
+            ShowLabels();
+            if (!_loading) Apply(() => _server.ConfigureSoundpad(null, null, _volume.Value / 100f));
+        };
+        _micVolume.ValueChanged += (_, _) =>
+        {
+            ShowLabels();
+            if (!_loading) Apply(() => _server.ConfigureSoundpad(null, null, null, null, _micVolume.Value / 100f));
+        };
+
+        _server.SoundpadChanged += OnSettingsChanged;
+        Disposed += (_, _) => _server.SoundpadChanged -= OnSettingsChanged;
+        LoadSettings();
+    }
+
     void OnSettingsChanged()
     {
-        _ui.Post(_ => { if (!IsDisposed) LoadSettings(); }, null);
+        if (_self) return; // kendi değişikliğimizin yankısı
+        try { BeginInvoke(() => { if (!IsDisposed && !_loading) LoadSettings(); }); } catch { }
+    }
+
+    /// <summary>Bu pencereden yapılan değişikliği uygular; sunucunun geri bildirimi pencereyi yeniden doldurmaz.</summary>
+    void Apply(Action change, bool refreshHints = false)
+    {
+        _self = true;
+        try { change(); } finally { _self = false; }
+        if (refreshHints) ShowHints();
+    }
+
+    void ShowLabels()
+    {
+        _volumeLabel.Text = $"GENEL SES DÜZEYİ   {_volume.Value}%";
+        _micVolumeLabel.Text = $"MİKROFON DÜZEYİ   {_micVolume.Value}%";
+    }
+
+    void LoadSettings()
+    {
+        _loading = true;
+        LoadDevices();
+        _monitor.Checked = _server.Cfg.SoundpadMonitor;
+        _volume.Value = Math.Clamp((int)Math.Round(_server.Cfg.SoundpadVolume * 100), 0, 100);
+        _micVolume.Value = Math.Clamp((int)Math.Round(_server.Cfg.SoundpadMicVolume * 100), 0, 200);
+        ShowLabels();
+        _loading = false;
     }
 
     void LoadDevices()
@@ -208,7 +424,7 @@ sealed class SoundPanel : UserControl
         _getCable.Visible = (!hasCable && !installed) || (shared && !hasVbCable);
         _mic.Enabled = _micVolume.Enabled = hasCable && !shared;
         _monitor.Enabled = !shared;
-        _hint.ForeColor = shared ? Color.FromArgb(255, 159, 10) : Ui.Gray;
+        _hint.ForeColor = shared ? Ui.Orange : Ui.Gray;
         if (shared)
         {
             _hint.Text =
@@ -239,107 +455,5 @@ sealed class SoundPanel : UserControl
             _micHint.ForeColor = Ui.Gray;
             _micHint.Text = "Önce sanal mikrofon aygıtı gerekir.";
         }
-    }
-
-    void LoadSettings()
-    {
-        _loading = true;
-        LoadDevices();
-        _monitor.Checked = _server.Cfg.SoundpadMonitor;
-        _volume.Value = Math.Clamp((int)Math.Round(_server.Cfg.SoundpadVolume * 100), 0, 100);
-        _volumeLabel.Text = $"Genel ses düzeyi  {_volume.Value}%";
-        _micVolume.Value = Math.Clamp((int)Math.Round(_server.Cfg.SoundpadMicVolume * 100), 0, 200);
-        _micVolumeLabel.Text = $"Mikrofon düzeyi  {_micVolume.Value}%";
-        _loading = false;
-    }
-
-    void Reload()
-    {
-        try { _doc = JsonNode.Parse(_server.Store.Get("sounds") ?? "")?.AsArray() ?? new JsonArray(); }
-        catch { _doc = new JsonArray(); }
-        Refill(null);
-    }
-
-    void Refill(string? selectId)
-    {
-        selectId ??= SelectedSound?.Str("id");
-        _list.BeginUpdate();
-        _list.Items.Clear();
-        foreach (var s in _doc.OfType<JsonObject>())
-        {
-            var item = new ListViewItem(s.Str("name")) { Tag = s.Str("id"), ForeColor = Ui.PaletteAt(s.Int("color")) };
-            item.UseItemStyleForSubItems = false;
-            item.SubItems.Add($"{Math.Round(s.Dbl("vol", 1) * 100)}%").ForeColor = Color.White;
-            item.SubItems.Add(s.Str("path")).ForeColor = Ui.Gray;
-            _list.Items.Add(item);
-            if (s.Str("id") == selectId) item.Selected = true;
-        }
-        _list.EndUpdate();
-    }
-
-    JsonObject? SelectedSound
-    {
-        get
-        {
-            if (_list.SelectedItems.Count == 0) return null;
-            var id = _list.SelectedItems[0].Tag as string;
-            return _doc.OfType<JsonObject>().FirstOrDefault(s => s.Str("id") == id);
-        }
-    }
-
-    void Commit() => _server.Store.Set("sounds", _doc.ToJsonString(), this);
-
-    void AddSounds()
-    {
-        using var d = new OpenFileDialog { Title = "Ses dosyası seç", Filter = AudioFilter, Multiselect = true };
-        if (d.ShowDialog(this) != DialogResult.OK) return;
-        string? last = null;
-        foreach (var file in d.FileNames)
-        {
-            var name = Path.GetFileNameWithoutExtension(file);
-            last = Guid.NewGuid().ToString();
-            _doc.Add(new JsonObject
-            {
-                ["id"] = last, ["name"] = name.Length > 30 ? name[..30] : name, ["path"] = file, ["vol"] = 1.0, ["color"] = _doc.Count,
-            });
-        }
-        Commit();
-        Refill(last);
-    }
-
-    void EditSelected()
-    {
-        var s = SelectedSound;
-        if (s == null) return;
-        using var d = new SoundDialog(s, _server);
-        if (d.ShowDialog(this) != DialogResult.OK) return;
-        int i = _doc.IndexOf(s);
-        _doc[i] = d.Result;
-        Commit();
-        Refill(d.Result.Str("id"));
-    }
-
-    void DeleteSelected()
-    {
-        var s = SelectedSound;
-        if (s == null) return;
-        if (MessageBox.Show(this, $"\"{s.Str("name")}\" listeden kaldırılsın mı? (Dosya silinmez.)", "Sesi kaldır",
-                MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
-        _doc.Remove(s);
-        Commit();
-        Refill(null);
-    }
-
-    void PlaySelected()
-    {
-        var s = SelectedSound;
-        if (s == null) return;
-        string path = s.Str("path");
-        float vol = (float)s.Dbl("vol", 1);
-        Task.Run(() =>
-        {
-            var err = _server.Sound.Play(path, vol);
-            if (err != null) _ui.Post(_ => { if (!IsDisposed) MessageBox.Show(this, err, "Ses çalınamadı"); }, null);
-        });
     }
 }
