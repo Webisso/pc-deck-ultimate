@@ -39,6 +39,7 @@ static class Layouts
         new("procs", "İşlemler", "dashboard", 4, 6, 4, new[] { ("cpu", "İşlemciye göre"), ("ram", "Belleğe göre") }),
         new("sysinfo", "Sistem bilgisi", "desktop", 9, 4, 2, new[] { ("card", "Kart") }),
         new("note", "Not", "note", 7, 4, 2, new[] { ("card", "Kart") }),
+        new("display", "Çözünürlük", "monitor", 8, 4, 4, new[] { ("list", "Liste"), ("button", "Tek dokunuş") }),
     };
 
     public static WidgetType? Widget(string id) => Widgets.FirstOrDefault(w => w.Id == id);

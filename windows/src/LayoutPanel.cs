@@ -244,6 +244,7 @@ sealed class LayoutPanel : Canvas
     {
         var w = Layouts.NewWidget(type, r.X, r.Y, r.Width, r.Height);
         if (type == "note") w["text"] = "Not";
+        if (type == "display") w["display"] = "*";
         WidgetsOf(slide).Add(w);
         _selected = w.Str("id");
         Commit();
@@ -274,8 +275,19 @@ sealed class LayoutPanel : Canvas
         }
         if (w.Str("type") == "note") _menu.Items.Add("Metni düzenle…", null, (_, _) => EditNote(w));
         if (w.Str("type") == "weather") _menu.Items.Add("Hava durumu konumu…", null, (_, _) => WeatherDialog.Open(this, _server));
+        if (w.Str("type") == "display") _menu.Items.Add("Ekran ve çözünürlük…", null, (_, _) => EditDisplay(w));
         _menu.Items.Add("Sil", null, (_, _) => DeleteWidget(w));
         _menu.Show(this, at);
+    }
+
+    void EditDisplay(JsonObject w)
+    {
+        using var d = new DisplayWidgetDialog(w.Str("display"), w.Int("rw"), w.Int("rh"), w.Str("style") == "button");
+        if (d.ShowDialog(FindForm()) != DialogResult.OK) return;
+        w["display"] = d.DisplayId;
+        w["rw"] = d.PresetW;
+        w["rh"] = d.PresetH;
+        Commit();
     }
 
     void EditNote(JsonObject w)
@@ -483,6 +495,7 @@ sealed class LayoutPanel : Canvas
             float rx = Width;
             rx = Chip(g, rx, y, "Sil", false, () => DeleteWidget(sel), Ui.IcDelete, fromRight: true).X - S(6);
             if (sel.Str("type") == "note") rx = Chip(g, rx, y, "Metin", false, () => EditNote(sel), Ui.IcEdit, fromRight: true).X - S(6);
+            if (sel.Str("type") == "display") rx = Chip(g, rx, y, "Ekran", false, () => EditDisplay(sel), 0xE7F4, fromRight: true).X - S(6);
             if (sel.Str("type") == "weather")
                 rx = Chip(g, rx, y, "Konum", false, () => WeatherDialog.Open(this, _server), 0xE909, fromRight: true).X - S(6);
             if (t != null && t.Styles.Length > 1)
@@ -738,6 +751,13 @@ sealed class LayoutPanel : Canvas
             case "procs": return (w.Str("style") == "ram" ? "Bellek" : "İşlemci", "En çok kullanan uygulamalar", -1);
             case "sysinfo": return (Environment.MachineName, "Açık kalma süresi, IP", -1);
             case "note": return (w.Str("text") is { Length: > 0 } text ? text : "Not", "", -1);
+            case "display":
+            {
+                string target = w.Str("display") switch { "" => "Birincil ekran", "*" => "Ekran telefonda seçilir", var id => id.Replace(@"\\.\DISPLAY", "Ekran ") };
+                if (w.Str("style") == "button")
+                    return (w.Int("rw") > 0 ? $"{w.Int("rw")}×{w.Int("rh")}" : "Seçilmedi", target + " · tek dokunuşla geçer", -1);
+                return ("Çözünürlük", target + " · desteklenen çözünürlükler listelenir", -1);
+            }
             default: return ("", "", -1);
         }
     }
@@ -915,5 +935,111 @@ sealed class WeatherDialog : DarkForm
         int i = _results.SelectedIndex;
         _server.SetWeather(i >= 0 && i < _places.Count ? _places[i] : null, _fahrenheit.Checked);
         Close();
+    }
+}
+
+/// <summary>Çözünürlük widget'ı: hangi ekranı yöneteceği ve "tek dokunuş" görünümünde geçilecek çözünürlük.</summary>
+sealed class DisplayWidgetDialog : DarkForm
+{
+    readonly ComboBox _display = new() { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat };
+    readonly ComboBox _mode = new() { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat };
+    readonly List<DisplayService.Display> _displays = DisplayService.List();
+    readonly List<string> _ids = new();
+    List<DisplayService.Mode> _modes = new();
+
+    public string DisplayId => _ids[Math.Max(0, _display.SelectedIndex)];
+    public int PresetW { get; private set; }
+    public int PresetH { get; private set; }
+
+    public DisplayWidgetDialog(string display, int rw, int rh, bool button)
+    {
+        PresetW = rw;
+        PresetH = rh;
+        Text = "Çözünürlük widget'ı";
+        FormBorderStyle = FormBorderStyle.FixedDialog;
+        MaximizeBox = MinimizeBox = false;
+        ShowInTaskbar = false;
+        StartPosition = FormStartPosition.CenterParent;
+        ClientSize = new Size(S(420), S(button ? 300 : 230));
+        Padding = new Padding(S(16));
+
+        var root = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false };
+        foreach (var c in new[] { _display, _mode })
+        {
+            c.Width = S(388);
+            c.BackColor = Ui.Field;
+            c.ForeColor = Color.White;
+        }
+
+        _ids.Add("*");
+        _display.Items.Add("Telefonda seçilsin (bağlı tüm ekranlar)");
+        _ids.Add("");
+        _display.Items.Add("Birincil ekran");
+        foreach (var d in _displays)
+        {
+            _ids.Add(d.id);
+            _display.Items.Add($"{d.name}{(d.primary ? " (birincil)" : "")} · {d.w}×{d.h}");
+        }
+        if (!_ids.Contains(display))
+        {
+            _ids.Add(display);
+            _display.Items.Add(display.Replace(@"\\.\DISPLAY", "Ekran ") + " (şu an bağlı değil)");
+        }
+        root.Controls.Add(Ui.Section("Ekran"));
+        root.Controls.Add(_display);
+
+        if (button)
+        {
+            root.Controls.Add(Ui.Section("Dokununca geçilecek çözünürlük"));
+            root.Controls.Add(_mode);
+            var hint = Ui.Lbl("Telefonda widget'a dokununca ekran bu çözünürlüğe geçer; yeniden dokununca önceki çözünürlüğe döner.", dim: true, size: 9f);
+            hint.MaximumSize = new Size(S(388), 0);
+            root.Controls.Add(hint);
+        }
+        else
+        {
+            var hint = Ui.Lbl("Widget, seçilen ekranın Windows'un bildirdiği çözünürlüklerini listeler; dokunulan çözünürlüğe geçilir.", dim: true, size: 9f);
+            hint.MaximumSize = new Size(S(388), 0);
+            hint.Margin = new Padding(0, S(10), 0, 0);
+            root.Controls.Add(hint);
+        }
+
+        var buttons = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.RightToLeft, Width = S(388), Margin = new Padding(0, S(14), 0, 0) };
+        var ok = Ui.Btn("Kaydet", Ui.Blue);
+        var cancel = Ui.Btn("Vazgeç");
+        ok.Click += (_, _) =>
+        {
+            if (button && _mode.SelectedIndex >= 0 && _mode.SelectedIndex < _modes.Count)
+            {
+                PresetW = _modes[_mode.SelectedIndex].w;
+                PresetH = _modes[_mode.SelectedIndex].h;
+            }
+            DialogResult = DialogResult.OK;
+            Close();
+        };
+        cancel.Click += (_, _) => { DialogResult = DialogResult.Cancel; Close(); };
+        buttons.Controls.Add(ok);
+        buttons.Controls.Add(cancel);
+        root.Controls.Add(buttons);
+        Controls.Add(root);
+        AcceptButton = ok;
+        CancelButton = cancel;
+
+        _display.SelectedIndexChanged += (_, _) => FillModes();
+        _display.SelectedIndex = Math.Max(0, _ids.IndexOf(display));
+        FillModes();
+    }
+
+    /// <summary>Seçili ekranın çözünürlükleri; "telefonda seçilsin" ve "birincil" için birincil ekranınkiler.</summary>
+    void FillModes()
+    {
+        string id = DisplayId;
+        var d = _displays.FirstOrDefault(x => x.id == id) ?? _displays.FirstOrDefault(x => x.primary);
+        _modes = d?.modes.ToList() ?? new();
+        if (PresetW > 0 && !_modes.Any(m => m.w == PresetW && m.h == PresetH)) _modes.Insert(0, new DisplayService.Mode(PresetW, PresetH));
+        _mode.Items.Clear();
+        foreach (var m in _modes) _mode.Items.Add($"{m.w} × {m.h}{(d != null && m.w == d.w && m.h == d.h ? "  (şu anki)" : "")}");
+        int sel = _modes.FindIndex(m => m.w == PresetW && m.h == PresetH);
+        if (_mode.Items.Count > 0) _mode.SelectedIndex = Math.Max(0, sel);
     }
 }

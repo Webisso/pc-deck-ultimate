@@ -53,7 +53,7 @@ sealed class Server
     /// <summary>Soundpad ayarları (aygıt, dinleme, genel ses) telefondan ya da PC'den değişince.</summary>
     public event Action? SoundpadChanged;
 
-    string _lastStats = "", _lastAudio = "", _lastMedia = "", _lastArtKey = "", _lastProcs = "";
+    string _lastStats = "", _lastAudio = "", _lastMedia = "", _lastArtKey = "", _lastProcs = "", _lastDisplays = "";
     string? _lastArtMsg;
     volatile bool _audioDirty;
 
@@ -152,6 +152,7 @@ sealed class Server
         Task.Run(MediaLoop);
         Task.Run(ProcsLoop);
         Task.Run(WeatherLoop);
+        Task.Run(DisplayLoop);
         Adb.Start();
     }
 
@@ -290,6 +291,8 @@ sealed class Server
             if (_lastMedia != "") await c.Send(_lastMedia);
             if (_lastArtMsg != null) await c.Send(_lastArtMsg);
             if (_lastProcs != "") await c.Send(_lastProcs);
+            try { _lastDisplays = J(DisplayService.Snapshot()); } catch { }
+            if (_lastDisplays != "") await c.Send(_lastDisplays);
             await c.Send(_weather.Last);
             await c.Send(J(_sound.State()));
             foreach (var kind in SyncStore.Kinds) await c.Send(SyncMessage(kind));
@@ -330,6 +333,16 @@ sealed class Server
                 float gain = m.TryGetProperty("vol", out var gv) ? (float)gv.GetDouble() : 1f;
                 var err = await Task.Run(() => _sound.Play(path, gain));
                 if (err != null) await c.Send(J(new { t = "sp_err", msg = err }));
+                break;
+            }
+            case "display_set":
+            {
+                string id = S(m, "id");
+                int w = m.TryGetProperty("w", out var dw) && dw.ValueKind == JsonValueKind.Number ? dw.GetInt32() : 0;
+                int h = m.TryGetProperty("h", out var dh) && dh.ValueKind == JsonValueKind.Number ? dh.GetInt32() : 0;
+                var err = await Task.Run(() => DisplayService.Set(id, w, h));
+                if (err != null) await c.Send(J(new { t = "display_err", msg = err }));
+                _displaysDirty = true;
                 break;
             }
             case "sp_stop":
@@ -419,6 +432,30 @@ sealed class Server
                 Broadcast(json);
             }
             catch (Exception e) { Log.Write("media: " + e.Message); }
+        }
+    }
+
+    volatile bool _displaysDirty;
+
+    /// <summary>Ekran listesi ve çözünürlükler: değiştikçe (ekran takılıp çıkınca, çözünürlük değişince) yayınlanır.</summary>
+    async Task DisplayLoop()
+    {
+        while (true)
+        {
+            for (int i = 0; i < 30 && !_displaysDirty; i++) await Task.Delay(100);
+            // Mod değişikliği birkaç yüz ms sürebilir; hemen ve biraz sonra yeniden bakılır.
+            bool again = _displaysDirty;
+            _displaysDirty = false;
+            if (!AnyClients()) continue;
+            try
+            {
+                if (again) await Task.Delay(400);
+                var json = J(DisplayService.Snapshot());
+                if (json == _lastDisplays) continue;
+                _lastDisplays = json;
+                Broadcast(json);
+            }
+            catch (Exception e) { Log.Write("displays: " + e.Message); }
         }
     }
 
