@@ -28,95 +28,39 @@ static class Program
     }
 }
 
-/// <summary>Ana pencere (Durum / Deck / Soundpad sekmeleri) + sistem tepsisi simgesi.</summary>
+/// <summary>
+/// Ana pencere: telefondaki düzenle aynı — solda dock (saat, sayfa simgeleri, bağlantı durumu),
+/// sağda Durum / Deck / Soundpad sayfaları; hepsi aynı duvar kâğıdının üstünde. Ayrıca sistem tepsisi simgesi.
+/// </summary>
 sealed class MainForm : DarkForm
 {
-    const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-
     readonly Server _server;
-    readonly Config _cfg;
     readonly NotifyIcon _tray;
-    readonly Label _status, _addr, _pin, _usb;
     readonly System.Windows.Forms.Timer _timer;
     readonly bool _startHidden;
-    readonly Button[] _tabs;
+    readonly DockBar _dock;
     readonly Control[] _pages;
     bool _exiting;
 
     public MainForm(Server server, Config cfg, bool startHidden)
     {
         _server = server;
-        _cfg = cfg;
         _startHidden = startHidden;
 
         Text = "PC Deck";
         Icon = MakeIcon();
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(S(900), S(620));
-        MinimumSize = new Size(S(720), S(520));
+        BackColor = Color.Black;
+        DoubleBuffered = true;
+        ClientSize = new Size(S(960), S(640));
+        MinimumSize = new Size(S(760), S(540));
 
-        // --- Sekme çubuğu
-        var bar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(S(16), S(14), S(16), S(10)), WrapContents = false };
-        bar.Controls.Add(new Label
-        {
-            Text = "PC Deck", AutoSize = true, Font = new Font("Segoe UI", 15f, FontStyle.Bold), ForeColor = Color.White,
-            Margin = new Padding(0, 0, S(24), 0),
-        });
-        _tabs = new[] { Ui.Btn("Durum"), Ui.Btn("Deck"), Ui.Btn("Soundpad") };
-        foreach (var t in _tabs)
-        {
-            t.Font = new Font("Segoe UI", 10.5f, FontStyle.Bold);
-            t.Margin = new Padding(0, S(3), S(8), 0);
-            bar.Controls.Add(t);
-        }
-
-        // --- Durum sayfası
-        var statusPage = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false };
-        Label Mk(string text, float size, Color color, FontStyle style = FontStyle.Regular, int top = 0) => new()
-        {
-            Text = text, AutoSize = true, ForeColor = color, Font = new Font("Segoe UI", size, style),
-            Margin = new Padding(0, S(top), 0, 0), MaximumSize = new Size(S(600), 0),
-        };
-        _status = Mk("Başlatılıyor…", 11f, Ui.Green);
-        statusPage.Controls.Add(_status);
-        statusPage.Controls.Add(Mk("EŞLEŞTİRME PIN'İ (Wi-Fi)", 8.5f, Ui.Gray, FontStyle.Bold, 22));
-        _pin = Mk("", 30f, Color.White, FontStyle.Bold);
-        statusPage.Controls.Add(_pin);
-        statusPage.Controls.Add(Mk("WI-FI ADRESİ", 8.5f, Ui.Gray, FontStyle.Bold, 14));
-        _addr = Mk("", 11f, Color.White);
-        statusPage.Controls.Add(_addr);
-        statusPage.Controls.Add(Mk("USB", 8.5f, Ui.Gray, FontStyle.Bold, 14));
-        _usb = Mk("", 11f, Color.White);
-        statusPage.Controls.Add(_usb);
-
-        var autostart = new CheckBox
-        {
-            Text = "Windows açılışında başlat", AutoSize = true, ForeColor = Color.White,
-            Margin = new Padding(0, S(22), 0, 0), Checked = IsAutostart(),
-        };
-        autostart.CheckedChanged += (_, _) => SetAutostart(autostart.Checked);
-        statusPage.Controls.Add(autostart);
-
-        var newPin = Ui.Btn("PIN'i yenile");
-        newPin.Margin = new Padding(0, S(10), 0, 0);
-        newPin.Click += (_, _) => { _cfg.NewPin(); RefreshStatus(); };
-        statusPage.Controls.Add(newPin);
-        statusPage.Controls.Add(Mk(
-            "Deck ve Soundpad sekmelerinde yaptığınız değişiklikler bağlı telefona anında gider; " +
-            "telefonda yapılanlar da buraya gelir.", 9f, Ui.Gray, top: 22));
-
-        // --- Sayfalar
-        var content = new Panel { Dock = DockStyle.Fill, Padding = new Padding(S(16), S(4), S(16), S(16)) };
-        _pages = new Control[] { statusPage, new DeckPanel(server), new SoundPanel(server) };
-        foreach (var p in _pages) content.Controls.Add(p);
-        Controls.Add(content);
-        Controls.Add(bar);
-        for (int i = 0; i < _tabs.Length; i++)
-        {
-            int idx = i;
-            _tabs[i].Click += (_, _) => ShowPage(idx);
-        }
+        _dock = new DockBar(server, ShowPage);
+        _pages = new Control[] { new StatusPage(server, cfg), new DeckPanel(server), new SoundPanel(server) };
+        Controls.Add(_dock);
+        foreach (var p in _pages) Controls.Add(p);
         ShowPage(0);
+        Arrange();
 
         var menu = new ContextMenuStrip();
         menu.Items.Add("Pencereyi göster", null, (_, _) => ShowWindow());
@@ -133,12 +77,29 @@ sealed class MainForm : DarkForm
 
     void ShowPage(int index)
     {
-        for (int i = 0; i < _pages.Length; i++)
-        {
-            _pages[i].Visible = i == index;
-            _tabs[i].BackColor = i == index ? Ui.Blue : Ui.Field;
-        }
+        for (int i = 0; i < _pages.Length; i++) _pages[i].Visible = i == index;
+        _dock.Selected = index;
     }
+
+    /// <summary>Telefondaki yatay düzen: 12 boşluk, 68 genişliğinde dock, 12 boşluk, sayfa.</summary>
+    void Arrange()
+    {
+        if (_dock == null) return;
+        int pad = S(12), dock = S(68);
+        var c = ClientSize;
+        _dock.SetBounds(pad, pad, dock, Math.Max(0, c.Height - pad * 2));
+        foreach (var p in _pages)
+            p.SetBounds(pad * 2 + dock, pad, Math.Max(0, c.Width - pad * 3 - dock), Math.Max(0, c.Height - pad * 2));
+    }
+
+    protected override void OnResize(EventArgs e)
+    {
+        base.OnResize(e);
+        Arrange();
+        Invalidate(true); // duvar kâğıdı pencere boyutuna bağlıdır
+    }
+
+    protected override void OnPaintBackground(PaintEventArgs e) => Ui.PaintWallpaper(e.Graphics, this);
 
     protected override void SetVisibleCore(bool value)
     {
@@ -169,23 +130,168 @@ sealed class MainForm : DarkForm
 
     void RefreshStatus()
     {
-        var names = _server.ClientNames();
-        if (_server.ListenError != null)
-        {
-            _status.ForeColor = Ui.Red;
-            _status.Text = _server.ListenError;
-        }
-        else
-        {
-            _status.ForeColor = names.Count > 0 ? Ui.Green : Ui.Gray;
-            _status.Text = names.Count > 0 ? "Bağlı: " + string.Join(", ", names) : "Telefon bekleniyor…";
-        }
-        _pin.Text = _cfg.Pin[..3] + " " + _cfg.Pin[3..];
-        var ips = LocalIps();
-        _addr.Text = ips.Count > 0 ? string.Join("\n", ips.Select(i => $"{i}  (port {_cfg.Port})")) : "Ağ bağlantısı yok";
-        _usb.Text = _server.Adb.Status;
-        _tray.Text = names.Count > 0 ? $"PC Deck — {names.Count} cihaz bağlı" : "PC Deck — bekleniyor";
+        int n = _server.ClientNames().Count;
+        _tray.Text = n > 0 ? $"PC Deck — {n} cihaz bağlı" : "PC Deck — bekleniyor";
+        if (!Visible) return;
+        _dock.Invalidate();
+        if (_pages[0].Visible) _pages[0].Invalidate();
     }
+
+    static Icon MakeIcon()
+    {
+        using var bmp = new Bitmap(64, 64);
+        using (var g = Graphics.FromImage(bmp))
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using var bg = new LinearGradientBrush(new Rectangle(0, 0, 64, 64), Color.FromArgb(10, 132, 255), Color.FromArgb(94, 92, 230), 45f);
+            using var path = Ui.Rounded(new RectangleF(2, 2, 60, 60), 15);
+            g.FillPath(bg, path);
+            using var w = new SolidBrush(Color.White);
+            for (int r = 0; r < 2; r++)
+                for (int c = 0; c < 3; c++)
+                {
+                    using var cell = Ui.Rounded(new RectangleF(11 + c * 15, 18 + r * 15, 12, 12), 3);
+                    g.FillPath(w, cell);
+                }
+        }
+        return Icon.FromHandle(bmp.GetHicon());
+    }
+}
+
+/// <summary>Telefondaki CarPlay tarzı dock: saat, sayfa simgeleri, bağlantı durumu.</summary>
+sealed class DockBar : Canvas
+{
+    static readonly (int icon, Color a, Color b)[] Pages =
+    {
+        (Ui.IcSpeed, Color.FromArgb(0x34, 0xD5, 0x6A), Color.FromArgb(0x0B, 0x9E, 0x4A)),
+        (Ui.IcGrid, Color.FromArgb(0x3B, 0x9B, 0xFF), Color.FromArgb(0x5E, 0x5C, 0xE6)),
+        (0, Color.FromArgb(0xFF, 0xB3, 0x40), Color.FromArgb(0xF0, 0x7A, 0x0A)), // 0 = ses dalgası
+    };
+
+    readonly Server _server;
+    readonly Action<int> _onPage;
+    int _selected;
+
+    public int Selected
+    {
+        get => _selected;
+        set { _selected = value; Invalidate(); }
+    }
+
+    public DockBar(Server server, Action<int> onPage)
+    {
+        _server = server;
+        _onPage = onPage;
+    }
+
+    protected override void Draw(Graphics g)
+    {
+        var all = new RectangleF(0.5f, 0.5f, Width - 1, Height - 1);
+        Fill(g, all, 24, Color.FromArgb(0x26, 255, 255, 255));
+        Stroke(g, all, 24, Color.FromArgb(0x24, 255, 255, 255));
+
+        Txt(g, DateTime.Now.ToString("HH:mm"), F(15, true), Color.White, new RectangleF(0, S(14), Width, S(22)), StringAlignment.Center);
+
+        float size = S(46), gap = S(10);
+        float y = (Height - (size * Pages.Length + gap * (Pages.Length - 1))) / 2, x = (Width - size) / 2;
+        for (int i = 0; i < Pages.Length; i++)
+        {
+            int index = i;
+            var (icon, a, b) = Pages[i];
+            var r = new RectangleF(x, y, size, size);
+            int alpha = i == _selected ? 255 : Hot(r) ? 180 : 115;
+            Gradient(g, r, 13, Color.FromArgb(alpha, a), Color.FromArgb(alpha, b));
+            var fg = Color.FromArgb(i == _selected ? 255 : 170, 255, 255, 255);
+            if (icon != 0) Icon(g, icon, 24, fg, r);
+            else Wave(g, RectangleF.Inflate(r, -S(9), -S(9)), fg);
+            AddHit(r, () => _onPage(index));
+            y += size + gap;
+        }
+
+        // Bağlantı durumu: tıklanınca Durum sayfasını açar.
+        bool connected = _server.ClientNames().Count > 0;
+        var color = _server.ListenError != null ? Ui.Red : connected ? Ui.Green : Ui.Orange;
+        float d = S(40);
+        var s = new RectangleF((Width - d) / 2, Height - S(14) - d, d, d);
+        Fill(g, s, 20, Color.FromArgb(Hot(s) ? 90 : 56, color));
+        Icon(g, connected ? Ui.IcPhone : Ui.IcLinkOff, 18, color, s);
+        AddHit(s, () => _onPage(0));
+    }
+}
+
+/// <summary>Durum sayfası: bağlantı, eşleştirme PIN'i, adresler ve açılışta başlatma — cam kartlar halinde.</summary>
+sealed class StatusPage : Canvas
+{
+    const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+
+    readonly Server _server;
+    readonly Config _cfg;
+    bool _autostart = IsAutostart();
+
+    public StatusPage(Server server, Config cfg)
+    {
+        _server = server;
+        _cfg = cfg;
+    }
+
+    protected override void Draw(Graphics g)
+    {
+        float gap = S(12), pad = S(18);
+        Txt(g, "PC Deck", F(22, true), Color.White, new RectangleF(S(6), 0, S(300), S(ChipH)));
+        float y = S(ChipH) + S(10);
+
+        // Bağlantı
+        var names = _server.ClientNames();
+        var (text, color) = _server.ListenError != null ? (_server.ListenError, Ui.Red)
+            : names.Count > 0 ? ("Bağlı: " + string.Join(", ", names), Ui.Green)
+            : ("Telefon bekleniyor…", Ui.Orange);
+        var card = new RectangleF(0, y, Width, S(64));
+        Glass(g, card);
+        Fill(g, new RectangleF(card.X + pad, card.Y + card.Height / 2 - S(5), S(10), S(10)), 5, color);
+        Txt(g, text, F(16, true), Color.White, new RectangleF(card.X + pad + S(22), card.Y, card.Width - pad * 2 - S(22), card.Height));
+        y = card.Bottom + gap;
+
+        // PIN | adresler
+        float half = (Width - gap) / 2, h = S(168);
+        var left = new RectangleF(0, y, half, h);
+        var right = new RectangleF(half + gap, y, half, h);
+        Glass(g, left);
+        Glass(g, right);
+
+        Label(g, "Eşleştirme PIN'i (Wi-Fi)", left.X + pad, left.Y + pad);
+        Txt(g, _cfg.Pin[..3] + " " + _cfg.Pin[3..], F(40, true), Color.White,
+            new RectangleF(left.X + pad - S(2), left.Y + S(42), left.Width - pad * 2, S(56)));
+        Chip(g, left.X + pad, left.Bottom - pad - S(ChipH), "PIN'i yenile", false, () => { _cfg.NewPin(); Invalidate(); }, Ui.IcRefresh);
+
+        var ips = LocalIps();
+        Label(g, "Wi-Fi adresi", right.X + pad, right.Y + pad);
+        string addr = ips.Count > 0 ? string.Join("\n", ips.Take(2).Select(i => $"{i}  (port {_cfg.Port})")) : "Ağ bağlantısı yok";
+        Txt(g, addr, F(15), Color.White, new RectangleF(right.X + pad, right.Y + S(40), right.Width - pad * 2, S(46)),
+            StringAlignment.Near, StringAlignment.Near, wrap: true);
+        Label(g, "USB", right.X + pad, right.Y + S(96));
+        Txt(g, _server.Adb.Status, F(15), Color.White, new RectangleF(right.X + pad, right.Y + S(118), right.Width - pad * 2, S(40)),
+            StringAlignment.Near, StringAlignment.Near, wrap: true);
+        y = left.Bottom + gap;
+
+        // Açılışta başlat
+        var row = new RectangleF(0, y, Width, S(64));
+        Glass(g, row);
+        if (Hot(row)) Fill(g, row, 26, Color.FromArgb(0x12, 255, 255, 255));
+        Txt(g, "Windows açılışında başlat", F(15, true), Color.White, new RectangleF(row.X + pad, row.Y + S(12), row.Width - S(80), S(22)));
+        Txt(g, "PC Deck, oturum açıldığında sistem tepsisinde kendiliğinden başlar", F(12), Ui.Label2,
+            new RectangleF(row.X + pad, row.Y + S(34), row.Width - S(80), S(20)));
+        var check = new RectangleF(row.Right - pad - S(26), row.Y + (row.Height - S(26)) / 2, S(26), S(26));
+        Fill(g, check, 13, _autostart ? Ui.Green : Color.FromArgb(0x33, 255, 255, 255));
+        if (_autostart) Icon(g, Ui.IcCheck, 13, Color.White, check);
+        AddHit(row, () => { SetAutostart(!_autostart); _autostart = IsAutostart(); Invalidate(); });
+        y = row.Bottom + gap;
+
+        Txt(g, "Deck ve Soundpad sayfalarında yaptığınız değişiklikler bağlı telefona anında gider; telefonda yapılanlar da buraya gelir.",
+            F(13), Ui.Label2, new RectangleF(S(6), y, Width - S(12), S(44)), StringAlignment.Near, StringAlignment.Near, wrap: true);
+    }
+
+    void Label(Graphics g, string text, float x, float y) =>
+        Txt(g, text.ToUpper(new System.Globalization.CultureInfo("tr-TR")), F(12, true), Ui.Label2, new RectangleF(x, y, S(400), S(18)));
 
     static List<string> LocalIps()
     {
@@ -220,25 +326,5 @@ sealed class MainForm : DarkForm
             else k.DeleteValue("PCDeck", false);
         }
         catch (Exception e) { Log.Write("autostart: " + e.Message); }
-    }
-
-    static Icon MakeIcon()
-    {
-        using var bmp = new Bitmap(64, 64);
-        using (var g = Graphics.FromImage(bmp))
-        {
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            using var bg = new LinearGradientBrush(new Rectangle(0, 0, 64, 64), Color.FromArgb(10, 132, 255), Color.FromArgb(94, 92, 230), 45f);
-            using var path = Ui.Rounded(new RectangleF(2, 2, 60, 60), 15);
-            g.FillPath(bg, path);
-            using var w = new SolidBrush(Color.White);
-            for (int r = 0; r < 2; r++)
-                for (int c = 0; c < 3; c++)
-                {
-                    using var cell = Ui.Rounded(new RectangleF(11 + c * 15, 18 + r * 15, 12, 12), 3);
-                    g.FillPath(w, cell);
-                }
-        }
-        return Icon.FromHandle(bmp.GetHicon());
     }
 }
