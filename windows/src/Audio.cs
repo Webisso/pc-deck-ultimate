@@ -4,7 +4,7 @@ using System.Text;
 using NAudio.CoreAudioApi;
 using NAudio.CoreAudioApi.Interfaces;
 
-namespace PCDeck;
+namespace WebiDeck;
 
 /// <summary>Ses aygıtları, ana ses, mikrofon ve uygulama bazlı ses mikseri.</summary>
 sealed class AudioService

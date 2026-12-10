@@ -2,15 +2,15 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace PCDeck;
+namespace WebiDeck;
 
 /// <summary>
-/// PC ile telefon arasında eşitlenen belgeler: "deck" (profiller) ve "sounds" (soundpad listesi).
+/// PC ile telefon arasında eşitlenen belgeler: "deck" (profiller), "sounds" (soundpad listesi) ve "layout" (telefonun ekran düzeni).
 /// Belgeler telefonun kaydettiği JSON biçimiyle aynen saklanır; kim değiştirirse diğer tarafa yayınlanır.
 /// </summary>
 sealed class SyncStore
 {
-    public static readonly string[] Kinds = { "deck", "sounds" };
+    public static readonly string[] Kinds = { "deck", "sounds", "layout" };
 
     readonly object _gate = new();
     readonly Dictionary<string, string?> _docs = new();
@@ -24,6 +24,12 @@ sealed class SyncStore
         {
             try { _docs[k] = File.Exists(PathOf(k)) ? File.ReadAllText(PathOf(k)) : null; }
             catch { _docs[k] = null; }
+        }
+        // Düzenin ana kopyası PC'dedir: ilk çalıştırmada varsayılan düzen yazılır.
+        if (string.IsNullOrWhiteSpace(_docs["layout"]))
+        {
+            _docs["layout"] = Layouts.Default().ToJsonString();
+            try { File.WriteAllText(PathOf("layout"), _docs["layout"]); } catch { }
         }
     }
 

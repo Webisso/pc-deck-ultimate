@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 
-namespace PCDeck;
+namespace WebiDeck;
 
 /// <summary>Klavye girdisi (kısayol / metin yazma) ve deck butonu eylemleri.</summary>
 static class Input

@@ -5,17 +5,17 @@ using System.Net.Sockets;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-namespace PCDeck;
+namespace WebiDeck;
 
 static class Program
 {
     [STAThread]
     static void Main(string[] args)
     {
-        using var mutex = new Mutex(true, "PCDeck.Server.SingleInstance", out bool first);
+        using var mutex = new Mutex(true, "WebiDeck.Server.SingleInstance", out bool first);
         if (!first)
         {
-            MessageBox.Show("PC Deck zaten çalışıyor (sistem tepsisine bakın).", "PC Deck");
+            MessageBox.Show("WebiDeck zaten çalışıyor (sistem tepsisine bakın).", "WebiDeck");
             return;
         }
         ApplicationConfiguration.Initialize();
@@ -30,7 +30,7 @@ static class Program
 
 /// <summary>
 /// Ana pencere: telefondaki düzenle aynı — solda dock (saat, sayfa simgeleri, bağlantı durumu),
-/// sağda Durum / Deck / Soundpad sayfaları; hepsi aynı duvar kâğıdının üstünde. Ayrıca sistem tepsisi simgesi.
+/// sağda Ses / Deck / Soundpad / İşlemler / Düzen sayfaları; Durum sayfası dock'taki bağlantı simgesinden açılır. Ayrıca sistem tepsisi simgesi.
 /// </summary>
 sealed class MainForm : DarkForm
 {
@@ -42,12 +42,15 @@ sealed class MainForm : DarkForm
     readonly Control[] _pages;
     bool _exiting;
 
+    /// <summary>Durum sayfası dock'un altındaki bağlantı simgesinden açılır.</summary>
+    public const int StatusIndex = 5;
+
     public MainForm(Server server, Config cfg, bool startHidden)
     {
         _server = server;
         _startHidden = startHidden;
 
-        Text = "PC Deck";
+        Text = "WebiDeck";
         Icon = MakeIcon();
         StartPosition = FormStartPosition.CenterScreen;
         BackColor = Color.Black;
@@ -56,17 +59,22 @@ sealed class MainForm : DarkForm
         MinimumSize = new Size(S(760), S(540));
 
         _dock = new DockBar(server, ShowPage);
-        _pages = new Control[] { new StatusPage(server, cfg), new DeckPanel(server), new SoundPanel(server) };
+        _pages = new Control[]
+        {
+            new AudioPanel(server), new DeckPanel(server), new SoundPanel(server), new ProcessPanel(server), new LayoutPanel(server),
+            new StatusPage(server, cfg),
+        };
         Controls.Add(_dock);
         foreach (var p in _pages) Controls.Add(p);
-        ShowPage(0);
+        // İlk kurulumda (henüz profil yokken) eşleştirme bilgileri, sonrasında deck açılır.
+        ShowPage(string.IsNullOrWhiteSpace(server.Store.Get("deck")) ? StatusIndex : 1);
         Arrange();
 
         var menu = new ContextMenuStrip();
         menu.Items.Add("Pencereyi göster", null, (_, _) => ShowWindow());
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Çıkış", null, (_, _) => { _exiting = true; Close(); });
-        _tray = new NotifyIcon { Icon = Icon, Text = "PC Deck", Visible = true, ContextMenuStrip = menu };
+        _tray = new NotifyIcon { Icon = Icon, Text = "WebiDeck", Visible = true, ContextMenuStrip = menu };
         _tray.DoubleClick += (_, _) => ShowWindow();
 
         _timer = new System.Windows.Forms.Timer { Interval = 1000 };
@@ -121,7 +129,7 @@ sealed class MainForm : DarkForm
         {
             e.Cancel = true;
             Hide();
-            _tray.ShowBalloonTip(2500, "PC Deck", "Arka planda çalışmaya devam ediyor.", ToolTipIcon.None);
+            _tray.ShowBalloonTip(2500, "WebiDeck", "Arka planda çalışmaya devam ediyor.", ToolTipIcon.None);
             return;
         }
         _tray.Visible = false;
@@ -131,10 +139,10 @@ sealed class MainForm : DarkForm
     void RefreshStatus()
     {
         int n = _server.ClientNames().Count;
-        _tray.Text = n > 0 ? $"PC Deck — {n} cihaz bağlı" : "PC Deck — bekleniyor";
+        _tray.Text = n > 0 ? $"WebiDeck — {n} cihaz bağlı" : "WebiDeck — bekleniyor";
         if (!Visible) return;
         _dock.Invalidate();
-        if (_pages[0].Visible) _pages[0].Invalidate();
+        if (_pages[StatusIndex].Visible) _pages[StatusIndex].Invalidate();
     }
 
     static Icon MakeIcon()
@@ -163,9 +171,11 @@ sealed class DockBar : Canvas
 {
     static readonly (int icon, Color a, Color b)[] Pages =
     {
-        (Ui.IcSpeed, Color.FromArgb(0x34, 0xD5, 0x6A), Color.FromArgb(0x0B, 0x9E, 0x4A)),
+        (Ui.IcMusic, Color.FromArgb(0xFF, 0x5E, 0x7A), Color.FromArgb(0xE0, 0x21, 0x4A)),
         (Ui.IcGrid, Color.FromArgb(0x3B, 0x9B, 0xFF), Color.FromArgb(0x5E, 0x5C, 0xE6)),
         (0, Color.FromArgb(0xFF, 0xB3, 0x40), Color.FromArgb(0xF0, 0x7A, 0x0A)), // 0 = ses dalgası
+        (0xE950, Color.FromArgb(0xC9, 0x6B, 0xF5), Color.FromArgb(0x8E, 0x3A, 0xD9)), // işlemler
+        (0xF246, Color.FromArgb(0x4F, 0xD6, 0xE8), Color.FromArgb(0x1A, 0x9A, 0xB8)), // telefonun ekran düzeni
     };
 
     readonly Server _server;
@@ -208,14 +218,15 @@ sealed class DockBar : Canvas
             y += size + gap;
         }
 
-        // Bağlantı durumu: tıklanınca Durum sayfasını açar.
+        // Bağlantı durumu: tıklanınca Durum sayfasını (PIN, adresler, bağlı cihaz) açar.
         bool connected = _server.ClientNames().Count > 0;
         var color = _server.ListenError != null ? Ui.Red : connected ? Ui.Green : Ui.Orange;
         float d = S(40);
         var s = new RectangleF((Width - d) / 2, Height - S(14) - d, d, d);
         Fill(g, s, 20, Color.FromArgb(Hot(s) ? 90 : 56, color));
         Icon(g, connected ? Ui.IcPhone : Ui.IcLinkOff, 18, color, s);
-        AddHit(s, () => _onPage(0));
+        if (_selected == MainForm.StatusIndex) Stroke(g, RectangleF.Inflate(s, -S(1), -S(1)), 19, color, S(2));
+        AddHit(s, () => _onPage(MainForm.StatusIndex));
     }
 }
 
@@ -237,7 +248,7 @@ sealed class StatusPage : Canvas
     protected override void Draw(Graphics g)
     {
         float gap = S(12), pad = S(18);
-        Txt(g, "PC Deck", F(22, true), Color.White, new RectangleF(S(6), 0, S(300), S(ChipH)));
+        Txt(g, "WebiDeck", F(22, true), Color.White, new RectangleF(S(6), 0, S(300), S(ChipH)));
         float y = S(ChipH) + S(10);
 
         // Bağlantı
@@ -278,7 +289,7 @@ sealed class StatusPage : Canvas
         Glass(g, row);
         if (Hot(row)) Fill(g, row, 26, Color.FromArgb(0x12, 255, 255, 255));
         Txt(g, "Windows açılışında başlat", F(15, true), Color.White, new RectangleF(row.X + pad, row.Y + S(12), row.Width - S(80), S(22)));
-        Txt(g, "PC Deck, oturum açıldığında sistem tepsisinde kendiliğinden başlar", F(12), Ui.Label2,
+        Txt(g, "WebiDeck, oturum açıldığında sistem tepsisinde kendiliğinden başlar", F(12), Ui.Label2,
             new RectangleF(row.X + pad, row.Y + S(34), row.Width - S(80), S(20)));
         var check = new RectangleF(row.Right - pad - S(26), row.Y + (row.Height - S(26)) / 2, S(26), S(26));
         Fill(g, check, 13, _autostart ? Ui.Green : Color.FromArgb(0x33, 255, 255, 255));
@@ -286,7 +297,25 @@ sealed class StatusPage : Canvas
         AddHit(row, () => { SetAutostart(!_autostart); _autostart = IsAutostart(); Invalidate(); });
         y = row.Bottom + gap;
 
-        Txt(g, "Deck ve Soundpad sayfalarında yaptığınız değişiklikler bağlı telefona anında gider; telefonda yapılanlar da buraya gelir.",
+        // Hava durumu konumu | yedekleme
+        float rh = S(64);
+        var wr = new RectangleF(0, y, half, rh);
+        var br = new RectangleF(half + gap, y, half, rh);
+        Glass(g, wr);
+        Glass(g, br);
+        if (Hot(wr)) Fill(g, wr, 26, Color.FromArgb(0x12, 255, 255, 255));
+        Txt(g, "Hava durumu konumu", F(15, true), Color.White, new RectangleF(wr.X + pad, wr.Y + S(12), wr.Width - pad * 2, S(22)));
+        Txt(g, string.IsNullOrWhiteSpace(_cfg.WeatherPlace) ? "Seçilmedi — seçmek için tıklayın" : _cfg.WeatherPlace!, F(12), Ui.Label2,
+            new RectangleF(wr.X + pad, wr.Y + S(34), wr.Width - pad * 2, S(20)));
+        AddHit(wr, () => { WeatherDialog.Open(this, _server); Invalidate(); });
+
+        Txt(g, "Yedek (.webipc)", F(15, true), Color.White, new RectangleF(br.X + pad, br.Y, br.Width - pad * 2, rh));
+        float cy = br.Y + (rh - S(ChipH)) / 2;
+        float cx = Chip(g, br.Right - pad, cy, "İçe aktar", false, () => Backup.ImportWithDialog(this, _server), 0xE896, fromRight: true).X - S(8);
+        Chip(g, cx, cy, "Dışa aktar", false, () => Backup.ExportWithDialog(this, _server), 0xE898, fromRight: true);
+        y = wr.Bottom + gap;
+
+        Txt(g, "Buradaki sayfalarda yaptığınız değişiklikler bağlı telefona anında gider; telefonda yapılanlar da buraya gelir.",
             F(13), Ui.Label2, new RectangleF(S(6), y, Width - S(12), S(44)), StringAlignment.Near, StringAlignment.Near, wrap: true);
     }
 
@@ -311,10 +340,24 @@ sealed class StatusPage : Canvas
         return list;
     }
 
+    const string RunName = "WebiDeck", OldRunName = "PCDeck";
+
+    /// <summary>Eski adla (PC Deck) kayıtlı açılış girdisi varsa yeni ada ve bu exe'ye taşınır.</summary>
     static bool IsAutostart()
     {
-        using var k = Registry.CurrentUser.OpenSubKey(RunKey);
-        return k?.GetValue("PCDeck") != null;
+        try
+        {
+            using var k = Registry.CurrentUser.OpenSubKey(RunKey, writable: true);
+            if (k == null) return false;
+            // Yalnızca asıl uygulama taşır (başka adla derlenmiş bir kopya girdiyi kendine çevirmesin).
+            if (k.GetValue(OldRunName) != null && Path.GetFileNameWithoutExtension(Environment.ProcessPath) == RunName)
+            {
+                k.DeleteValue(OldRunName, false);
+                k.SetValue(RunName, $"\"{Environment.ProcessPath}\" --tray");
+            }
+            return k.GetValue(RunName) != null;
+        }
+        catch { return false; }
     }
 
     static void SetAutostart(bool on)
@@ -322,8 +365,8 @@ sealed class StatusPage : Canvas
         try
         {
             using var k = Registry.CurrentUser.CreateSubKey(RunKey);
-            if (on) k.SetValue("PCDeck", $"\"{Environment.ProcessPath}\" --tray");
-            else k.DeleteValue("PCDeck", false);
+            if (on) k.SetValue(RunName, $"\"{Environment.ProcessPath}\" --tray");
+            else k.DeleteValue(RunName, false);
         }
         catch (Exception e) { Log.Write("autostart: " + e.Message); }
     }

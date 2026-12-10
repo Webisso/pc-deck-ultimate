@@ -6,7 +6,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
-namespace PCDeck;
+namespace WebiDeck;
 
 sealed class Client
 {
@@ -42,6 +42,8 @@ sealed class Server
     readonly StatsService _stats = new();
     readonly AudioService _audio = new();
     readonly MediaService _media = new();
+    readonly ProcessService _procs = new();
+    readonly WeatherService _weather;
     readonly SoundpadService _sound;
     public AdbBridge Adb { get; }
     public SyncStore Store { get; } = new();
@@ -51,16 +53,58 @@ sealed class Server
     /// <summary>Soundpad ayarları (aygıt, dinleme, genel ses) telefondan ya da PC'den değişince.</summary>
     public event Action? SoundpadChanged;
 
-    string _lastStats = "", _lastAudio = "", _lastMedia = "", _lastArtKey = "";
+    string _lastStats = "", _lastAudio = "", _lastMedia = "", _lastArtKey = "", _lastProcs = "";
     string? _lastArtMsg;
     volatile bool _audioDirty;
 
     public string? ListenError { get; private set; }
 
+    // --- PC penceresindeki Ses sayfası için: telefonlara giden aynı durum ve aynı komutlar.
+
+    /// <summary>PC penceresi ses sayfasını gösteriyor; telefon bağlı olmasa da ses ve medya durumu güncel tutulur.</summary>
+    public volatile bool UiWatching;
+    public string LastAudio => _lastAudio;
+    public string LastMedia => _lastMedia;
+    public string LastStats => _lastStats;
+    public string LastProcs => _lastProcs;
+    public string LastWeather => _weather.Last;
+    /// <summary>PC penceresi İşlemler sayfasını gösteriyor.</summary>
+    public volatile bool UiWatchingProcs;
+    /// <summary>Hava durumu verisi değişince (herhangi bir iş parçacığından).</summary>
+    public event Action? WeatherChanged;
+    volatile bool _weatherDirty = true;
+
+    /// <summary>Hava durumu konumunu ya da birimini değiştirir; veri hemen yenilenir. place null ise konum aynı kalır.</summary>
+    public void SetWeather(WeatherService.Place? place, bool fahrenheit, bool clear = false)
+    {
+        if (clear) _cfg.WeatherPlace = null;
+        else if (place != null) { _cfg.WeatherPlace = place.Label; _cfg.WeatherLat = place.Lat; _cfg.WeatherLon = place.Lon; }
+        _cfg.WeatherFahrenheit = fahrenheit;
+        _cfg.Save();
+        _weatherDirty = true;
+    }
+
+    /// <summary>İçe aktarma sonrası: ayarlar değişti, telefonlara ve pencereye duyur.</summary>
+    public void SettingsImported()
+    {
+        _sound.Configure(_cfg.SoundpadDevice ?? "", _cfg.SoundpadMonitor, _cfg.SoundpadVolume, _cfg.SoundpadMic ?? "", _cfg.SoundpadMicVolume);
+        Broadcast(J(_sound.State()));
+        SoundpadChanged?.Invoke();
+        _weatherDirty = true;
+    }
+    public string ArtKey => _media.ArtKey;
+    public string? ArtBase64 => _media.ArtBase64;
+
+    public void SetVolume(string target, string id, float v) { _audio.SetVolume(target, id, v); _audioDirty = true; }
+    public void SetMute(string target, string id, bool m) { _audio.SetMute(target, id, m); _audioDirty = true; }
+    public void SetDefaultDevice(string id) { _audio.SetDefaultDevice(id); _audioDirty = true; }
+    public void MediaCommand(string cmd) => Task.Run(() => _media.Command(cmd));
+
     public Server(Config cfg)
     {
         _cfg = cfg;
         _sound = new SoundpadService(cfg);
+        _weather = new WeatherService(cfg);
         Adb = new AdbBridge(cfg);
         _sound.CableFound += OnCableFound;
         Store.Changed += (kind, source) =>
@@ -80,8 +124,9 @@ sealed class Server
 
     string SyncMessage(string kind) => $"{{\"t\":\"sync\",\"kind\":\"{kind}\",\"data\":{Store.Get(kind) ?? "null"}}}";
 
-    /// <summary>Bağlı telefonları bir sayfaya (0 sistem, 1 ses, 2 deck, 3 soundpad) ve isteğe bağlı bir profile yönlendirir.</summary>
-    public void Navigate(int page, string? profile = null) => Broadcast(J(new { t = "nav", page, profile = profile ?? "" }));
+    /// <summary>Bağlı telefonları bir sayfaya (türüyle: "deck", "soundpad"… ya da kimliğiyle) ve isteğe bağlı bir profile, slayta yönlendirir.</summary>
+    public void Navigate(string kind, string? profile = null, string? pageId = null, int slide = 0) =>
+        Broadcast(J(new { t = "nav", kind, id = pageId ?? "", slide, profile = profile ?? "" }));
 
     public void ConfigureSoundpad(string? device, bool? monitor, float? vol, string? mic = null, float? micVol = null)
     {
@@ -105,6 +150,8 @@ sealed class Server
         Task.Run(StatsLoop);
         Task.Run(AudioLoop);
         Task.Run(MediaLoop);
+        Task.Run(ProcsLoop);
+        Task.Run(WeatherLoop);
         Adb.Start();
     }
 
@@ -164,7 +211,7 @@ sealed class Server
             bool hasOrigin = Regex.IsMatch(req, @"^Origin:", RegexOptions.IgnoreCase | RegexOptions.Multiline);
             if (!key.Success || hasOrigin)
             {
-                var body = "PC Deck";
+                var body = "WebiDeck";
                 var resp = $"HTTP/1.1 {(hasOrigin ? "403 Forbidden" : "200 OK")}\r\nContent-Type: text/plain\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n{body}";
                 await stream.WriteAsync(Encoding.ASCII.GetBytes(resp));
                 return;
@@ -242,6 +289,8 @@ sealed class Server
             if (_lastAudio != "") await c.Send(_lastAudio);
             if (_lastMedia != "") await c.Send(_lastMedia);
             if (_lastArtMsg != null) await c.Send(_lastArtMsg);
+            if (_lastProcs != "") await c.Send(_lastProcs);
+            await c.Send(_weather.Last);
             await c.Send(J(_sound.State()));
             foreach (var kind in SyncStore.Kinds) await c.Send(SyncMessage(kind));
             _audioDirty = true;
@@ -336,7 +385,7 @@ sealed class Server
         while (true)
         {
             await Task.Delay(_audioDirty ? 60 : 400);
-            if (!AnyClients()) { if (++idle < 10) continue; }
+            if (!AnyClients() && !UiWatching) { if (++idle < 10) continue; }
             idle = 0;
             try
             {
@@ -355,7 +404,7 @@ sealed class Server
         while (true)
         {
             await Task.Delay(1000);
-            if (!AnyClients()) continue;
+            if (!AnyClients() && !UiWatching) continue;
             try
             {
                 var json = J(await _media.Poll());
@@ -373,6 +422,39 @@ sealed class Server
         }
     }
 
+    async Task ProcsLoop()
+    {
+        while (true)
+        {
+            await Task.Delay(2000);
+            if (!AnyClients() && !UiWatchingProcs) continue;
+            try
+            {
+                _lastProcs = J(_procs.Sample());
+                Broadcast(_lastProcs);
+            }
+            catch (Exception e) { Log.Write("procs: " + e.Message); }
+        }
+    }
+
+    async Task WeatherLoop()
+    {
+        while (true)
+        {
+            try
+            {
+                _weatherDirty = false;
+                if (await _weather.Refresh())
+                {
+                    Broadcast(_weather.Last);
+                    WeatherChanged?.Invoke();
+                }
+            }
+            catch (Exception e) { Log.Write("weather loop: " + e.Message); }
+            for (int i = 0; i < 60 && !_weatherDirty; i++) await Task.Delay(1000);
+        }
+    }
+
     /// <summary>Wi-Fi'de telefonun PC'yi kendiliğinden bulması için UDP yanıtlayıcı.</summary>
     async Task DiscoveryLoop()
     {
@@ -382,7 +464,9 @@ sealed class Server
             while (true)
             {
                 var r = await udp.ReceiveAsync();
-                if (Encoding.UTF8.GetString(r.Buffer).StartsWith("PCDECK?"))
+                // "PCDECK?" eski (yeniden adlandırma öncesi) telefon sürümlerinin sorgusudur.
+                var q = Encoding.UTF8.GetString(r.Buffer);
+                if (q.StartsWith("WEBIDECK?") || q.StartsWith("PCDECK?"))
                 {
                     var reply = Encoding.UTF8.GetBytes(J(new { name = Environment.MachineName, port = _cfg.Port }));
                     await udp.SendAsync(reply, reply.Length, r.RemoteEndPoint);

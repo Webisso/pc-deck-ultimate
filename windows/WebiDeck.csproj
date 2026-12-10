@@ -8,8 +8,10 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
-    <AssemblyName>PCDeck</AssemblyName>
-    <RootNamespace>PCDeck</RootNamespace>
+    <AssemblyName>WebiDeck</AssemblyName>
+    <RootNamespace>WebiDeck</RootNamespace>
+    <Product>WebiDeck</Product>
+    <Company>Webisso</Company>
     <Version>1.3.0</Version>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <NoWarn>$(NoWarn);IDE1006;CA1416;WFO5001;WFO1000</NoWarn>

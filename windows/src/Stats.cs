@@ -5,7 +5,7 @@ using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
 
-namespace PCDeck;
+namespace WebiDeck;
 
 /// <summary>İşlemci, RAM, GPU, disk ve ağ ölçümleri.</summary>
 sealed class StatsService : IDisposable

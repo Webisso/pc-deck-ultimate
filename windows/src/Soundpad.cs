@@ -2,7 +2,7 @@ using NAudio.CoreAudioApi;
 using NAudio.Wave;
 using NAudio.Wave.SampleProviders;
 
-namespace PCDeck;
+namespace WebiDeck;
 
 /// <summary>
 /// Soundpad: ses dosyasını seçilen çıkış aygıtına çalar. Windows, kullanıcı kipindeki bir programın

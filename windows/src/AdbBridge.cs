@@ -1,6 +1,6 @@
 using System.Diagnostics;
 
-namespace PCDeck;
+namespace WebiDeck;
 
 /// <summary>
 /// USB bağlantısı: telefon takıldığında "adb reverse" ile telefonun 127.0.0.1:port adresini

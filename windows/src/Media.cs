@@ -4,7 +4,7 @@ using System.Drawing.Imaging;
 using System.Security.Cryptography;
 using Windows.Media.Control;
 
-namespace PCDeck;
+namespace WebiDeck;
 
 /// <summary>Windows'un "şu an çalan" medya oturumu (Spotify, tarayıcı, vb.).</summary>
 sealed class MediaService

@@ -5,7 +5,7 @@ using System.Drawing.Text;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
-namespace PCDeck;
+namespace WebiDeck;
 
 /// <summary>PC penceresinin ortak renkleri, çizim yardımcıları ve telefon sembollerinin PC'deki karşılıkları.</summary>
 static class Ui
@@ -51,7 +51,9 @@ static class Ui
     // Arayüzde kullanılan simge kodları
     public const int IcAdd = 0xE710, IcRemove = 0xE738, IcEdit = 0xE70F, IcDelete = 0xE74D, IcCheck = 0xE73E, IcStop = 0xE71A,
         IcTune = 0xE9E9, IcPhone = 0xE8EA, IcSpeed = 0xEC4A, IcGrid = 0xF0E2, IcWifi = 0xE701, IcLinkOff = 0xE8CD,
-        IcRefresh = 0xE72C, IcPlay = 0xE768, IcApps = 0xF0E2;
+        IcRefresh = 0xE72C, IcPlay = 0xE768, IcApps = 0xF0E2, IcMusic = 0xEC4F, IcPrev = 0xE892, IcNext = 0xE893,
+        IcPlayFill = 0xF5B0, IcPauseFill = 0xF8AE, IcHeadphones = 0xE7F6, IcMic = 0xE720, IcMicOff = 0xEC54,
+        IcVolume = 0xE995, IcMute = 0xE74F, IcChevron = 0xE70D, IcBell = 0xEA8F;
 
     /// <summary>
     /// Telefondaki sembol adları (Symbols.kt) ve PC'deki karşılıkları: "icon" simge yazı tipindeki kod,
@@ -330,11 +332,12 @@ abstract class Canvas : Control
         public Action? Click, Right;
         public object? Tag;
         public bool Drag;
+        public Action<float>? Slide;
     }
 
     readonly List<Hit> _hits = new();
     readonly Dictionary<(string, float, FontStyle), Font> _fonts = new();
-    Hit? _down;
+    Hit? _down, _slide;
     RectangleF _hotRect;
 
     protected Point MouseAt { get; private set; } = new(-1, -1);
@@ -382,19 +385,32 @@ abstract class Canvas : Control
         return null;
     }
 
-    protected bool Hot(RectangleF r) => DragTag == null && r.Contains(MouseAt);
+    protected bool Hot(RectangleF r) => DragTag == null && _slide == null && r.Contains(MouseAt);
+
+    void SlideTo(int x)
+    {
+        var r = _slide!.Rect;
+        _slide.Slide!(Math.Clamp((x - r.X) / Math.Max(1, r.Width), 0f, 1f));
+        Invalidate();
+    }
 
     protected override void OnMouseDown(MouseEventArgs e)
     {
         base.OnMouseDown(e);
         _down = HitAt(e.Location);
         DownAt = e.Location;
+        if (e.Button == MouseButtons.Left && _down?.Slide != null)
+        {
+            _slide = _down;
+            SlideTo(e.X);
+        }
     }
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
         MouseAt = e.Location;
+        if (_slide != null) { SlideTo(e.X); return; }
         if (DragTag == null && _down is { Drag: true } && e.Button == MouseButtons.Left &&
             (Math.Abs(e.X - DownAt.X) > S(6) || Math.Abs(e.Y - DownAt.Y) > S(6)))
             DragTag = _down.Tag;
@@ -405,7 +421,7 @@ abstract class Canvas : Control
             return;
         }
         var h = HitAt(e.Location);
-        Cursor = h?.Click != null ? Cursors.Hand : Cursors.Default;
+        Cursor = h?.Click != null || h?.Slide != null ? Cursors.Hand : Cursors.Default;
         var rect = h?.Rect ?? RectangleF.Empty;
         if (rect != _hotRect) { _hotRect = rect; Invalidate(); }
     }
@@ -413,6 +429,7 @@ abstract class Canvas : Control
     protected override void OnMouseUp(MouseEventArgs e)
     {
         base.OnMouseUp(e);
+        if (_slide != null) { _slide = null; _down = null; Invalidate(); return; }
         var down = _down;
         _down = null;
         if (DragTag != null)
@@ -537,6 +554,25 @@ abstract class Canvas : Control
         }
     }
 
+    /// <summary>Telefondaki IosSlider: kalın, beyaz dolgulu kaydırıcı. Tıklanan ya da sürüklenen konum değeri belirler.</summary>
+    protected void Slider(Graphics g, RectangleF r, float value, Action<float> onChange, int icon = 0, bool dimmed = false)
+    {
+        value = Math.Clamp(value, 0f, 1f);
+        using (var path = Ui.Rounded(r, r.Height * 0.32f))
+        {
+            using (var back = new SolidBrush(Ui.Fill)) g.FillPath(back, path);
+            // Dolgu, aynı yuvarlak şeklin dikey bir çizgiyle kesilmiş hali: köşeler yumuşak kalır.
+            var state = g.Save();
+            g.SetClip(new RectangleF(r.X, r.Y, r.Width * value, r.Height), CombineMode.Intersect);
+            using (var fill = new SolidBrush(dimmed ? Color.FromArgb(0x80, 255, 255, 255) : Color.White)) g.FillPath(fill, path);
+            g.Restore(state);
+        }
+        if (icon != 0)
+            Icon(g, icon, r.Height / K * 0.42f, value > 0.12f ? Color.FromArgb(0x3A, 0x3A, 0x3C) : Ui.Label2,
+                new RectangleF(r.X + r.Height * 0.14f, r.Y, r.Height * 0.8f, r.Height));
+        AddHit(r, null).Slide = onChange;
+    }
+
     public const float ChipH = 36;
 
     /// <summary>
@@ -584,5 +620,33 @@ abstract class Canvas : Control
         Txt(g, text, font, Color.White, new RectangleF(r.X + pad + b + gap, r.Y - S(1), textW + 2, r.Height));
         Step(r.Right - pad - b, Ui.IcAdd, value < max, value + 1);
         return r;
+    }
+}
+
+/// <summary>Uygulama simgeleri (Shell.IconPng) için arayüz tarafı önbelleği. Simge arka planda yüklenir, hazır olunca <see cref="Loaded"/> tetiklenir.</summary>
+static class IconCache
+{
+    static readonly Dictionary<string, Image?> Icons = new(StringComparer.OrdinalIgnoreCase);
+    static SynchronizationContext? _ui;
+
+    /// <summary>Arayüz iş parçacığında tetiklenir.</summary>
+    public static event Action? Loaded;
+
+    /// <summary>Yalnızca arayüz iş parçacığından çağrılır. Simge henüz yoksa null döner.</summary>
+    public static Image? Get(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return null;
+        if (Icons.TryGetValue(path, out var img)) return img;
+        Icons[path] = null;
+        _ui ??= SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
+        var ui = _ui;
+        Task.Run(() =>
+        {
+            var b64 = Shell.IconPng(path);
+            if (b64 == "") return;
+            var loaded = Image.FromStream(new MemoryStream(Convert.FromBase64String(b64)));
+            ui.Post(_ => { Icons[path] = loaded; Loaded?.Invoke(); }, null);
+        });
+        return null;
     }
 }

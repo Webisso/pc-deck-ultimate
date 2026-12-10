@@ -6,7 +6,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 
-namespace PCDeck;
+namespace WebiDeck;
 
 /// <summary>Uygulama simgeleri ve Başlat menüsü uygulama listesi.</summary>
 static class Shell

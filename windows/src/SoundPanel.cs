@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 using System.Windows.Forms;
 using NAudio.CoreAudioApi;
 
-namespace PCDeck;
+namespace WebiDeck;
 
 /// <summary>
 /// PC'den soundpad yönetimi; telefondaki Soundpad sayfasıyla aynı düzen: renkli tuş ızgarası,
@@ -150,7 +150,7 @@ sealed class SoundPanel : Canvas
         x = Chip(g, x, 0, _editing ? "Bitti" : "Düzenle", _editing, () => { _editing = !_editing; Invalidate(); }, fromRight: true).X - S(8);
         x = Chip(g, x, 0, "Ayarlar", false, OpenSettings, Ui.IcTune, fromRight: true).X - S(8);
         x = Chip(g, x, 0, "Durdur", false, _server.Sound.StopAll, Ui.IcStop, fromRight: true).X - S(8);
-        if (x > S(360)) Chip(g, x, 0, "Telefonda göster", false, () => _server.Navigate(3), Ui.IcPhone, fromRight: true);
+        if (x > S(360)) Chip(g, x, 0, "Telefonda göster", false, () => _server.Navigate("soundpad"), Ui.IcPhone, fromRight: true);
 
         var sounds = _doc.OfType<JsonObject>().ToList();
         if (sounds.Count == 0)
@@ -450,7 +450,7 @@ sealed class SoundSettingsDialog : DarkForm
             _hint.Text = installed
                 ? "Yukarıdan sanal mikrofon aygıtını seçin (CABLE Input ya da Voicemeeter Input)."
                 : "Windows, bir uygulamanın gerçek mikrofona ses vermesine ya da kendi giriş aygıtını oluşturmasına izin vermez; " +
-                  "bunun için bir sanal ses sürücüsü gerekir. Ücretsiz VB-CABLE'ı kurun; PC Deck onu kendiliğinden bulup ayarlar. " +
+                  "bunun için bir sanal ses sürücüsü gerekir. Ücretsiz VB-CABLE'ı kurun; WebiDeck onu kendiliğinden bulup ayarlar. " +
                   "Kurulana kadar sesler yalnızca hoparlörden çalar.";
             _micHint.ForeColor = Ui.Gray;
             _micHint.Text = "Önce sanal mikrofon aygıtı gerekir.";

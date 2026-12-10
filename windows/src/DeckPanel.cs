@@ -2,7 +2,7 @@ using System.Drawing;
 using System.Text.Json.Nodes;
 using System.Windows.Forms;
 
-namespace PCDeck;
+namespace WebiDeck;
 
 /// <summary>
 /// PC'den deck yönetimi; telefondaki Deck sayfasının düzenleme görünümüyle aynı düzen:
@@ -104,7 +104,7 @@ sealed class DeckPanel : Canvas
     {
         var p = Selected;
         if (p == null) return;
-        if (Profiles.Count <= 1) { MessageBox.Show(this, "En az bir profil kalmalı.", "PC Deck"); return; }
+        if (Profiles.Count <= 1) { MessageBox.Show(this, "En az bir profil kalmalı.", "WebiDeck"); return; }
         if (MessageBox.Show(this, $"\"{p.Str("name")}\" profili ve içindeki tüm butonlar silinsin mi?", "Profili sil",
                 MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
         Profiles.Remove(p);
@@ -127,7 +127,7 @@ sealed class DeckPanel : Canvas
         if (Selected == null) return;
         _doc["current"] = _sel;
         Commit();
-        _server.Navigate(2, _sel);
+        _server.Navigate("deck", _sel);
     }
 
     // --- Buton işlemleri

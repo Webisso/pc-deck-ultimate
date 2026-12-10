@@ -2,7 +2,7 @@ using System.Drawing;
 using System.Text.Json.Nodes;
 using System.Windows.Forms;
 
-namespace PCDeck;
+namespace WebiDeck;
 
 /// <summary>Tek satırlık metin soran küçük pencere.</summary>
 sealed class PromptDialog : DarkForm

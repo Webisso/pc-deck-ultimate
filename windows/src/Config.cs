@@ -1,9 +1,9 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 
-namespace PCDeck;
+namespace WebiDeck;
 
-/// <summary>Kalıcı ayarlar: %APPDATA%\PCDeck\config.json</summary>
+/// <summary>Kalıcı ayarlar: %APPDATA%\WebiDeck\config.json</summary>
 sealed class Config
 {
     public string Pin { get; set; } = "";
@@ -19,13 +19,38 @@ sealed class Config
     public string? SoundpadMic { get; set; }
     public float SoundpadMicVolume { get; set; } = 1f;
 
+    /// <summary>Hava durumu konumu (PC'de seçilir). Boşsa hava durumu kapalıdır.</summary>
+    public string? WeatherPlace { get; set; }
+    public double WeatherLat { get; set; }
+    public double WeatherLon { get; set; }
+    public bool WeatherFahrenheit { get; set; }
+
+    static string? _dir;
+
+    /// <summary>
+    /// Veri klasörü. Uygulamanın eski adıyla (PC Deck) oluşturulmuş bir klasör varsa içeriği
+    /// ilk çalıştırmada yeni klasöre kopyalanır; eski klasör yedek olarak yerinde kalır.
+    /// </summary>
     public static string Dir
     {
         get
         {
-            var d = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "PCDeck");
+            if (_dir != null) return _dir;
+            var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+            var d = Path.Combine(appData, "WebiDeck");
+            var old = Path.Combine(appData, "PCDeck");
+            if (!Directory.Exists(d) && Directory.Exists(old))
+            {
+                try
+                {
+                    Directory.CreateDirectory(d);
+                    foreach (var f in Directory.GetFiles(old))
+                        if (Path.GetFileName(f) != "log.txt") File.Copy(f, Path.Combine(d, Path.GetFileName(f)), false);
+                }
+                catch { }
+            }
             Directory.CreateDirectory(d);
-            return d;
+            return _dir = d;
         }
     }
 
