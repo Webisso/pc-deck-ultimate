@@ -1,81 +1,29 @@
 using System.Drawing;
-using System.Drawing.Drawing2D;
-using System.Drawing.Text;
 using System.Text.Json.Nodes;
 using System.Windows.Forms;
 
 namespace PCDeck;
 
-/// <summary>PC'den deck yönetimi: profiller, ızgara boyutu ve butonlar. Her değişiklik telefona anında gider.</summary>
-sealed class DeckPanel : UserControl
+/// <summary>
+/// PC'den deck yönetimi; telefondaki Deck sayfasının düzenleme görünümüyle aynı düzen:
+/// profil çipleri, satır/sütun ayarı ve buton ızgarası. Butonlar sürüklenerek taşınır.
+/// Her değişiklik telefona anında gider.
+/// </summary>
+sealed class DeckPanel : Canvas
 {
     readonly Server _server;
-    // Sekme hiç açılmadıysa denetimin tutamacı yoktur; bu yüzden BeginInvoke yerine arayüz bağlamı kullanılır.
+    // Sayfa hiç açılmadıysa denetimin tutamacı yoktur; bu yüzden BeginInvoke yerine arayüz bağlamı kullanılır.
     readonly SynchronizationContext _ui = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
-    readonly ListBox _list = new()
-    {
-        Dock = DockStyle.Fill, BorderStyle = BorderStyle.None, IntegralHeight = false,
-        BackColor = Ui.Card, ForeColor = Color.White, Font = new Font("Segoe UI", 11f),
-    };
-    readonly NumericUpDown _rows = new() { Minimum = 1, Maximum = 6, Width = 60 };
-    readonly NumericUpDown _cols = new() { Minimum = 1, Maximum = 8, Width = 60 };
-    readonly GridView _grid;
-    readonly List<string> _ids = new();
+    readonly Dictionary<string, Image?> _icons = new();
+    readonly ContextMenuStrip _menu = new();
     JsonObject _doc = Empty();
     string _sel = "";
-    bool _loading;
 
     static JsonObject Empty() => new() { ["current"] = "", ["profiles"] = new JsonArray() };
 
     public DeckPanel(Server server)
     {
         _server = server;
-        Dock = DockStyle.Fill;
-        BackColor = Ui.Bg;
-        int S(int v) => LogicalToDeviceUnits(v);
-
-        _grid = new GridView(() => Selected, EditCell) { Dock = DockStyle.Fill };
-
-        var top = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(S(12), 0, 0, S(10)), WrapContents = false };
-        var show = Ui.Btn("Telefonda göster", Ui.Blue);
-        show.Margin = new Padding(S(12), 0, 0, 0);
-        _rows.Margin = _cols.Margin = new Padding(0, 3, S(14), 0);
-        top.Controls.AddRange(new Control[] { Ui.Lbl("Satır", true), _rows, Ui.Lbl("Sütun", true), _cols, show });
-
-        var left = new Panel { Dock = DockStyle.Left, Width = S(200) };
-        var leftButtons = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, Padding = new Padding(0, S(8), 0, 0) };
-        Button add = Ui.Btn("Yeni"), rename = Ui.Btn("Ad"), del = Ui.Btn("Sil");
-        leftButtons.Controls.AddRange(new Control[] { add, rename, del });
-        left.Controls.Add(_list);
-        left.Controls.Add(leftButtons);
-        left.Controls.Add(new Label { Text = "PROFİLLER", Dock = DockStyle.Top, Height = S(24), ForeColor = Ui.Gray, Font = new Font("Segoe UI", 8.5f, FontStyle.Bold) });
-
-        var right = new Panel { Dock = DockStyle.Fill };
-        right.Controls.Add(_grid);
-        right.Controls.Add(top);
-        Controls.Add(right);
-        Controls.Add(left);
-
-        _list.SelectedIndexChanged += (_, _) =>
-        {
-            if (_loading || _list.SelectedIndex < 0) return;
-            _sel = _ids[_list.SelectedIndex];
-            ShowSize();
-            _grid.Invalidate();
-        };
-        _rows.ValueChanged += (_, _) => Resize2();
-        _cols.ValueChanged += (_, _) => Resize2();
-        add.Click += (_, _) => AddProfile();
-        rename.Click += (_, _) => RenameProfile();
-        del.Click += (_, _) => DeleteProfile();
-        show.Click += (_, _) =>
-        {
-            if (Selected == null) return;
-            _doc["current"] = _sel;
-            Commit();
-            _server.Navigate(2, _sel);
-        };
-
         _server.Store.Changed += OnStoreChanged;
         Disposed += (_, _) => _server.Store.Changed -= OnStoreChanged;
         Reload();
@@ -100,52 +48,36 @@ sealed class DeckPanel : UserControl
 
     JsonObject? Selected => Profiles.OfType<JsonObject>().FirstOrDefault(p => p.Str("id") == _sel);
 
+    static JsonObject Buttons(JsonObject profile)
+    {
+        if (profile["buttons"] is JsonObject b) return b;
+        var created = new JsonObject();
+        profile["buttons"] = created;
+        return created;
+    }
+
     void Reload()
     {
         try { _doc = JsonNode.Parse(_server.Store.Get("deck") ?? "")?.AsObject() ?? Empty(); }
         catch { _doc = Empty(); }
-        Refill();
+        FixSelection();
+        Invalidate();
     }
 
-    void Refill()
+    void FixSelection()
     {
-        _loading = true;
-        _list.Items.Clear();
-        _ids.Clear();
-        foreach (var p in Profiles.OfType<JsonObject>())
-        {
-            _ids.Add(p.Str("id"));
-            _list.Items.Add(p.Str("name", "Profil"));
-        }
-        if (!_ids.Contains(_sel)) _sel = _doc.Str("current");
-        if (!_ids.Contains(_sel)) _sel = _ids.FirstOrDefault() ?? "";
-        _list.SelectedIndex = _ids.IndexOf(_sel);
-        _loading = false;
-        ShowSize();
-        _grid.Invalidate();
+        var ids = Profiles.OfType<JsonObject>().Select(p => p.Str("id")).ToList();
+        if (!ids.Contains(_sel)) _sel = _doc.Str("current");
+        if (!ids.Contains(_sel)) _sel = ids.FirstOrDefault() ?? "";
     }
 
-    void ShowSize()
+    void Commit()
     {
-        _loading = true;
-        var p = Selected;
-        _rows.Enabled = _cols.Enabled = p != null;
-        _rows.Value = Math.Clamp(p.Int("rows", 3), 1, 6);
-        _cols.Value = Math.Clamp(p.Int("cols", 4), 1, 8);
-        _loading = false;
+        _server.Store.Set("deck", _doc.ToJsonString(), this);
+        Invalidate();
     }
 
-    void Resize2()
-    {
-        var p = Selected;
-        if (_loading || p == null) return;
-        p["rows"] = (int)_rows.Value;
-        p["cols"] = (int)_cols.Value;
-        Commit();
-        _grid.Invalidate();
-    }
-
-    void Commit() => _server.Store.Set("deck", _doc.ToJsonString(), this);
+    // --- Profil işlemleri
 
     void AddProfile()
     {
@@ -156,7 +88,6 @@ sealed class DeckPanel : UserControl
         if (_doc.Str("current") == "") _doc["current"] = id;
         _sel = id;
         Commit();
-        Refill();
     }
 
     void RenameProfile()
@@ -167,7 +98,6 @@ sealed class DeckPanel : UserControl
         if (name == null) return;
         p["name"] = name;
         Commit();
-        Refill();
     }
 
     void DeleteProfile()
@@ -180,138 +110,196 @@ sealed class DeckPanel : UserControl
         Profiles.Remove(p);
         if (_doc.Str("current") == _sel) _doc["current"] = Profiles.OfType<JsonObject>().First().Str("id");
         _sel = "";
+        FixSelection();
         Commit();
-        Refill();
     }
+
+    void SetSize(string field, int value)
+    {
+        var p = Selected;
+        if (p == null) return;
+        p[field] = value;
+        Commit();
+    }
+
+    void ShowOnPhone()
+    {
+        if (Selected == null) return;
+        _doc["current"] = _sel;
+        Commit();
+        _server.Navigate(2, _sel);
+    }
+
+    // --- Buton işlemleri
 
     void EditCell(string key)
     {
         var p = Selected;
         if (p == null) return;
-        if (p["buttons"] is not JsonObject buttons)
-        {
-            buttons = new JsonObject();
-            p["buttons"] = buttons;
-        }
-        var existing = buttons[key] as JsonObject;
-        using var d = new ButtonDialog(existing, Profiles.OfType<JsonObject>().Select(x => (x.Str("id"), x.Str("name"))));
+        var buttons = Buttons(p);
+        using var d = new ButtonDialog(buttons[key] as JsonObject, Profiles.OfType<JsonObject>().Select(x => (x.Str("id"), x.Str("name"))));
         if (d.ShowDialog(this) != DialogResult.OK) return;
         if (d.Deleted) buttons.Remove(key);
         else if (d.Result != null) buttons[key] = d.Result;
         Commit();
-        _grid.Invalidate();
     }
 
-    /// <summary>Seçili profilin ızgarasını çizer; bir hücreye tıklanınca düzenleyiciyi açar.</summary>
-    sealed class GridView : Control
+    void DeleteCell(string key)
     {
-        readonly Func<JsonObject?> _profile;
-        readonly Action<string> _onCell;
-        readonly Dictionary<string, Image?> _icons = new();
+        var p = Selected;
+        if (p == null) return;
+        Buttons(p).Remove(key);
+        Commit();
+    }
 
-        public GridView(Func<JsonObject?> profile, Action<string> onCell)
+    void CellMenu(string key)
+    {
+        var menu = _menu;
+        menu.Items.Clear();
+        menu.Items.Add("Düzenle", null, (_, _) => EditCell(key));
+        menu.Items.Add("Sil", null, (_, _) => DeleteCell(key));
+        menu.Show(this, MouseAt);
+    }
+
+    /// <summary>Sürüklenen buton bırakıldığı hücreye taşınır; hücre doluysa ikisi yer değiştirir.</summary>
+    protected override void OnDrop(object source, object target)
+    {
+        var p = Selected;
+        if (p == null || source is not string from || target is not string to) return;
+        var buttons = Buttons(p);
+        JsonNode? a = buttons[from], b = buttons[to];
+        if (a == null) return;
+        buttons.Remove(from);
+        buttons.Remove(to);
+        buttons[to] = a;
+        if (b != null) buttons[from] = b;
+        Commit();
+    }
+
+    Image? AppIcon(string path)
+    {
+        if (_icons.TryGetValue(path, out var img)) return img;
+        _icons[path] = null;
+        Task.Run(() =>
         {
-            _profile = profile;
-            _onCell = onCell;
-            DoubleBuffered = true;
-            ResizeRedraw = true;
-            BackColor = Ui.Bg;
-            Cursor = Cursors.Hand;
+            var b64 = Shell.IconPng(path);
+            if (b64 == "") return;
+            var loaded = Image.FromStream(new MemoryStream(Convert.FromBase64String(b64)));
+            _ui.Post(_ => { if (!IsDisposed) { _icons[path] = loaded; Invalidate(); } }, null);
+        });
+        return null;
+    }
+
+    // --- Çizim
+
+    protected override void Draw(Graphics g)
+    {
+        var p = Selected;
+        float gap = S(10), y = 0;
+
+        // 1. satır: profiller + telefonda göster
+        var show = Chip(g, Width, y, "Telefonda göster", false, p != null ? ShowOnPhone : (Action?)null, Ui.IcPhone, fromRight: true);
+        float x = 0, limit = show.X - S(8) - S(46);
+        foreach (var prof in Profiles.OfType<JsonObject>())
+        {
+            string id = prof.Str("id");
+            if (x > limit - S(60)) break;
+            var r = Chip(g, x, y, prof.Str("name", "Profil"), id == _sel, () => { _sel = id; Invalidate(); });
+            x = r.Right + S(8);
+        }
+        Chip(g, x, y, "", false, AddProfile, Ui.IcAdd);
+
+        if (p == null)
+        {
+            var area = new RectangleF(0, S(60), Width, Height - S(60));
+            Icon(g, Ui.IcGrid, 40, Ui.Label3, new RectangleF(0, area.Y + area.Height / 2 - S(90), Width, S(50)));
+            Txt(g, "Henüz profil yok", F(20, true), Color.White, new RectangleF(0, area.Y + area.Height / 2 - S(34), Width, S(30)), StringAlignment.Center);
+            Txt(g, "Telefon bağlanınca profiller buraya gelir; ya da + ile yeni bir profil oluşturun.", F(14), Ui.Label2,
+                new RectangleF(0, area.Y + area.Height / 2, Width, S(24)), StringAlignment.Center);
+            return;
         }
 
-        (int rows, int cols, float w, float h, float gap, float left) Layout2(JsonObject p)
-        {
-            int rows = Math.Clamp(p.Int("rows", 3), 1, 6), cols = Math.Clamp(p.Int("cols", 4), 1, 8);
-            float gap = LogicalToDeviceUnits(8), left = LogicalToDeviceUnits(12);
-            float w = (Width - left - gap * (cols - 1)) / cols, h = (Height - gap * (rows - 1)) / rows;
-            return (rows, cols, w, h, gap, left);
-        }
+        // 2. satır: ızgara boyutu ve profil eylemleri
+        y += S(ChipH) + gap;
+        int rows = Math.Clamp(p.Int("rows", 3), 1, 6), cols = Math.Clamp(p.Int("cols", 4), 1, 8);
+        x = Stepper(g, 0, y, "Satır", rows, 1, 6, v => SetSize("rows", v)).Right + gap;
+        x = Stepper(g, x, y, "Sütun", cols, 1, 8, v => SetSize("cols", v)).Right + gap;
+        x = Chip(g, x, y, "Yeniden adlandır", false, RenameProfile, Ui.IcEdit).Right + gap;
+        if (Profiles.Count > 1) x = Chip(g, x, y, "Profili sil", false, DeleteProfile, Ui.IcDelete).Right + gap;
+        if (Width - x > S(230))
+            Txt(g, "Taşımak için butonu sürükleyin", F(13), Ui.Label3, new RectangleF(x, y, Width - x, S(ChipH)), StringAlignment.Far);
 
-        protected override void OnMouseClick(MouseEventArgs e)
-        {
-            var p = _profile();
-            if (p == null) return;
-            var (rows, cols, w, h, gap, left) = Layout2(p);
-            int c = (int)((e.X - left) / (w + gap)), r = (int)(e.Y / (h + gap));
-            if (e.X >= left && c < cols && r < rows) _onCell($"{r},{c}");
-        }
+        // Izgara
+        y += S(ChipH) + gap;
+        float w = (Width - gap * (cols - 1)) / cols, h = (Height - y - gap * (rows - 1)) / rows;
+        if (w < 4 || h < 4) return;
+        var buttons = Buttons(p);
+        string? dragKey = DragTag as string;
+        RectangleF dragRect = default;
 
-        Image? Icon(string path)
-        {
-            if (_icons.TryGetValue(path, out var img)) return img;
-            _icons[path] = null;
-            Task.Run(() =>
+        for (int r = 0; r < rows; r++)
+            for (int c = 0; c < cols; c++)
             {
-                var b64 = Shell.IconPng(path);
-                if (b64 == "") return;
-                var loaded = Image.FromStream(new MemoryStream(Convert.FromBase64String(b64)));
-                try { BeginInvoke(() => { _icons[path] = loaded; Invalidate(); }); } catch { }
-            });
-            return null;
-        }
-
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            var g = e.Graphics;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
-            var p = _profile();
-            using var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter };
-            if (p == null)
-            {
-                using var f = new Font("Segoe UI", 11f);
-                using var b = new SolidBrush(Ui.Gray);
-                g.DrawString("Henüz profil yok. Telefon bağlanınca profiller buraya gelir;\nya da soldan \"Yeni\" ile bir profil oluşturun.", f, b, ClientRectangle, center);
-                return;
-            }
-            var (rows, cols, w, h, gap, left) = Layout2(p);
-            float radius = LogicalToDeviceUnits(14);
-            float glyphSize = Math.Clamp(Math.Min(w, h) * 0.26f, 10f, 40f);
-            using var glyphFont = new Font("Segoe UI Emoji", glyphSize, GraphicsUnit.Pixel);
-            using var labelFont = new Font("Segoe UI", 9f, FontStyle.Bold);
-            using var white = new SolidBrush(Color.White);
-            var buttons = p["buttons"] as JsonObject;
-
-            for (int r = 0; r < rows; r++)
-                for (int c = 0; c < cols; c++)
+                string key = $"{r},{c}";
+                var rect = new RectangleF(c * (w + gap), y + r * (h + gap), w, h);
+                var b = buttons[key] as JsonObject;
+                bool target = dragKey != null && dragKey != key && rect.Contains(MouseAt);
+                if (key == dragKey)
                 {
-                    var rect = new RectangleF(left + c * (w + gap), r * (h + gap), w, h);
-                    using var path = Ui.Rounded(rect, radius);
-                    var b = buttons?[$"{r},{c}"] as JsonObject;
-                    if (b == null)
-                    {
-                        using var fill = new SolidBrush(Color.FromArgb(36, 36, 38));
-                        using var pen = new Pen(Color.FromArgb(70, 70, 74)) { DashStyle = DashStyle.Dash };
-                        using var plus = new SolidBrush(Color.FromArgb(110, 110, 116));
-                        g.FillPath(fill, path);
-                        g.DrawPath(pen, path);
-                        g.DrawString("+", glyphFont, plus, rect, center);
-                        continue;
-                    }
-
-                    string iconType = b.Str("iconType", "sym"), icon = b.Str("icon"), label = b.Str("label");
-                    var color = iconType == "app" ? Color.FromArgb(72, 72, 76) : Ui.PaletteAt(b.Int("color"));
-                    using (var grad = new LinearGradientBrush(rect, ControlPaint.Light(color, 0.15f), ControlPaint.Dark(color, 0.12f), 90f))
-                        g.FillPath(grad, path);
-
-                    bool hasLabel = label.Length > 0 && h > LogicalToDeviceUnits(54);
-                    float labelH = hasLabel ? labelFont.GetHeight(g) * 1.3f : 0;
-                    var iconArea = new RectangleF(rect.X, rect.Y + 4, rect.Width, rect.Height - labelH - 8);
-                    var img = iconType == "app" ? Icon(icon) : null;
-                    if (img != null)
-                    {
-                        float s = Math.Min(iconArea.Width, iconArea.Height) * 0.55f;
-                        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                        g.DrawImage(img, iconArea.X + (iconArea.Width - s) / 2, iconArea.Y + (iconArea.Height - s) / 2, s, s);
-                    }
-                    else
-                    {
-                        string glyph = iconType == "emoji" ? icon : iconType == "app" ? "▦" : Ui.Glyph(icon);
-                        g.DrawString(glyph, glyphFont, white, iconArea, center);
-                    }
-                    if (hasLabel)
-                        g.DrawString(label, labelFont, white, new RectangleF(rect.X + 4, rect.Bottom - labelH - 6, rect.Width - 8, labelH), center);
+                    dragRect = rect;
+                    Fill(g, rect, 22, Color.FromArgb(0x0D, 255, 255, 255));
                 }
+                else if (b == null) EmptyTile(g, rect, Hot(rect) || target);
+                else
+                {
+                    DrawButton(g, rect, b);
+                    if (Hot(rect)) Fill(g, rect, 22, Color.FromArgb(0x1C, 255, 255, 255));
+                }
+                if (target) Stroke(g, RectangleF.Inflate(rect, -S(1), -S(1)), 21, Color.White, S(2.5f));
+                AddHit(rect, () => EditCell(key), b != null ? () => CellMenu(key) : null, key, drag: b != null);
+            }
+
+        // Sürüklenen buton imlecin altında, tutulduğu noktadan asılı çizilir.
+        if (dragKey != null && buttons[dragKey] is JsonObject dragged && dragRect.Width > 0)
+        {
+            var ghost = dragRect;
+            ghost.Offset(MouseAt.X - DownAt.X, MouseAt.Y - DownAt.Y);
+            ghost.Inflate(-w * 0.03f, -h * 0.03f);
+            Fill(g, RectangleF.Inflate(ghost, S(3), S(3)), 24, Color.FromArgb(0x50, 0, 0, 0));
+            DrawButton(g, ghost, dragged);
+            Stroke(g, ghost, 22, Color.FromArgb(0xB0, 255, 255, 255), S(1.5f));
         }
+    }
+
+    void DrawButton(Graphics g, RectangleF rect, JsonObject b)
+    {
+        string iconType = b.Str("iconType", "sym"), icon = b.Str("icon"), label = b.Str("label");
+        Tile(g, rect, Ui.PaletteAt(b.Int("color")), neutral: iconType == "app");
+
+        bool compact = rect.Height < S(76);
+        float size = Math.Clamp(Math.Min(rect.Width, rect.Height) / K * (compact ? 0.5f : 0.4f), 20, 64);
+        var labelFont = F(12, true);
+        bool hasLabel = label.Trim().Length > 0 && !compact;
+        float labelH = hasLabel ? Math.Min(Measure(g, label, labelFont, rect.Width - S(12)).Height, labelFont.GetHeight(g) * 2) : 0;
+        float total = S(size) + (hasLabel ? S(6) + labelH : 0);
+        var iconRect = new RectangleF(rect.X, rect.Y + (rect.Height - total) / 2, rect.Width, S(size));
+
+        var img = iconType == "app" ? AppIcon(icon) : null;
+        if (img != null)
+        {
+            float s = S(size) * 1.15f;
+            g.DrawImage(img, iconRect.X + (iconRect.Width - s) / 2, iconRect.Y + (iconRect.Height - s) / 2, s, s);
+        }
+        else if (iconType == "emoji")
+            Txt(g, icon, F(size * 0.8f, false, "Segoe UI Emoji"), Color.White, iconRect, StringAlignment.Center);
+        else
+        {
+            var (glyph, code) = iconType == "app" ? ("", Ui.IcApps) : Ui.Symbol(icon);
+            if (code != 0) Icon(g, code, size * 0.82f, Color.White, iconRect);
+            else Txt(g, glyph, F(size * 0.8f, false, "Segoe UI Emoji"), Color.White, iconRect, StringAlignment.Center);
+        }
+        if (hasLabel)
+            Txt(g, label, labelFont, Color.White, new RectangleF(rect.X + S(6), iconRect.Bottom + S(6), rect.Width - S(12), labelH + 1),
+                StringAlignment.Center, StringAlignment.Near, wrap: true);
     }
 }
