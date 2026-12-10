@@ -106,7 +106,8 @@ The phone's screen is laid out from the PC, in the **Düzen** (Layout) page, and
 
 - **Pages** — add, remove, rename and reorder the pages in the phone's dock, and give each one an icon and a colour. A page is either one of the ready-made ones (Audio, Deck, Soundpad, Processes) or a **widget page** you build yourself.
 - **Grid** — each widget page has its own grid, from 2×2 up to 24×16 cells. A widget takes as many cells as you give it: on a 20×20 grid a 4×4 widget fills a fifth of the screen each way.
-- **Widgets** — click one in the list to drop it in the first free spot, or drag it onto the grid. Drag a widget to move it, drag its corner to resize it, right-click it for its styles. Available: clock (digital, large with date, analog), CPU, GPU and memory (card, ring, graph, bar), network, storage (list, rings), weather (now, hourly, daily), now playing, volume, top processes, system info and a text note.
+- **Widgets** — click one in the list to drop it in the first free spot, or drag it onto the grid. Drag a widget to move it, drag its corner to resize it, right-click it for its styles. Available: clock (digital, large with date, analog), CPU, GPU and memory (card, ring, graph, bar), network, storage (list, rings), weather (now, hourly, daily), now playing, volume, top processes, system info, a text note, and a resolution switcher.
+- **Resolution switcher** — changes a monitor's resolution from the phone. Choose which monitor the widget controls (or let it be picked on the phone when several are connected). The list style shows the resolutions Windows reports for that monitor; the one-tap style jumps to a resolution you pick and back again on the next tap.
 - **Slides** — a widget page can hold several slides. On the phone you swipe up and down between a page's slides, and left and right between pages.
 - **Weather** — pick the place once on the PC (right-click a weather widget, or **Durum** → **Hava durumu konumu**).
 
@@ -281,6 +282,8 @@ windows/
     Stats.cs       CPU / GPU / RAM / disk / network sampling
     Processes.cs   per-app CPU, memory, GPU and I/O
     Weather.cs     weather from Open-Meteo
+    Displays.cs    monitors, supported resolutions, resolution switching
+    Favicon.cs     site icons for web address buttons
     Audio.cs       devices, volumes, per-app sessions, default-device switching
     Media.cs       now-playing info, cover art, transport controls
     Input.cs       key presses, text typing, deck actions
@@ -299,6 +302,7 @@ android/app/src/main/java/com/webisso/webideck/
   ui/Root.kt              dock and pager built from the layout, connection sheet
   ui/WidgetPage.kt        widget pages: grid, slides, portrait flow
   ui/Widgets.kt           the widgets
+  ui/DisplayWidget.kt     resolution switcher widget
   ui/ProcsScreen.kt       processes page
   ui/AudioScreen.kt       audio page
   ui/DeckScreen.kt        deck page
@@ -320,6 +324,8 @@ Every message is a JSON object whose `t` field names its type. The connection st
 | PC → phone | `stats` | System readings, once a second |
 | PC → phone | `procs` | Per-app CPU, memory, GPU and I/O, every two seconds |
 | PC → phone | `weather` | Current weather, hourly and daily forecast, on change |
+| PC → phone | `displays` | Monitors, their current mode and supported resolutions, on change |
+| phone → PC | `display_set` | Change a monitor's resolution (`display_err` comes back on failure) |
 | PC → phone | `audio` | Devices, volumes and app sessions, on change |
 | PC → phone | `media`, `art` | Now-playing info and cover art |
 | phone → PC | `vol`, `mute`, `setDevice` | Audio control |

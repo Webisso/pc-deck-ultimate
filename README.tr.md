@@ -104,7 +104,8 @@ Telefonun ekranı PC'deki **Düzen** sayfasından kurulur; yaptığın her deği
 
 - **Sayfalar** — telefonun dock'undaki sayfaları ekle, kaldır, yeniden adlandır, sırala; her birine simge ve renk ver. Bir sayfa ya hazır sayfalardan biridir (Ses, Deck, Soundpad, İşlemler) ya da kendi kurduğun bir **widget sayfası**dır.
 - **Izgara** — her widget sayfasının kendi ızgarası vardır: 2×2'den 24×16 hücreye kadar. Widget, ona verdiğin kadar hücre kaplar: 20×20 ızgarada 4×4'lük bir widget ekranın her yönde beşte birini doldurur.
-- **Widget'lar** — listeden birine tıklayınca ilk boş yere yerleşir; ızgaraya sürükleyerek de bırakabilirsin. Widget'ı sürükleyerek taşı, köşesinden çekerek boyutlandır, sağ tıklayarak görünümünü seç. Mevcut widget'lar: saat (dijital, büyük + tarih, analog), işlemci, ekran kartı ve bellek (kart, halka, grafik, çubuk), ağ, depolama (liste, halkalar), hava durumu (şu an, saatlik, günlük), şu an çalan, ses düzeyi, en çok kaynak kullanan işlemler, sistem bilgisi ve metin notu.
+- **Widget'lar** — listeden birine tıklayınca ilk boş yere yerleşir; ızgaraya sürükleyerek de bırakabilirsin. Widget'ı sürükleyerek taşı, köşesinden çekerek boyutlandır, sağ tıklayarak görünümünü seç. Mevcut widget'lar: saat (dijital, büyük + tarih, analog), işlemci, ekran kartı ve bellek (kart, halka, grafik, çubuk), ağ, depolama (liste, halkalar), hava durumu (şu an, saatlik, günlük), şu an çalan, ses düzeyi, en çok kaynak kullanan işlemler, sistem bilgisi, metin notu ve çözünürlük değiştirici.
+- **Çözünürlük değiştirici** — bir ekranın çözünürlüğünü telefondan değiştirir. Widget'ın hangi ekranı yöneteceğini seç (birden çok ekran bağlıysa telefonda seçilmesine de bırakabilirsin). Liste görünümü Windows'un o ekran için bildirdiği çözünürlükleri gösterir; tek dokunuş görünümü seçtiğin çözünürlüğe geçer, yeniden dokununca öncekine döner.
 - **Slaytlar** — bir widget sayfasında birden çok slayt olabilir. Telefonda bir sayfanın slaytları arasında yukarı-aşağı, sayfalar arasında sağa-sola kaydırılır.
 - **Hava durumu** — konum PC'de bir kez seçilir (hava durumu widget'ına sağ tıkla ya da **Durum** → **Hava durumu konumu**).
 
@@ -279,6 +280,8 @@ windows/
     Stats.cs       işlemci / ekran kartı / bellek / disk / ağ ölçümleri
     Processes.cs   uygulama başına işlemci, bellek, ekran kartı ve G/Ç
     Weather.cs     Open-Meteo'dan hava durumu
+    Displays.cs    ekranlar, desteklenen çözünürlükler, çözünürlük değiştirme
+    Favicon.cs     web adresi butonları için site simgeleri
     Audio.cs       aygıtlar, ses düzeyleri, uygulama oturumları, varsayılan aygıt değiştirme
     Media.cs       çalan parça bilgisi, kapak resmi, oynatma kontrolleri
     Input.cs       tuş basma, metin yazma, deck eylemleri
@@ -297,6 +300,7 @@ android/app/src/main/java/com/webisso/webideck/
   ui/Root.kt              düzenden kurulan dock ve sayfalar, bağlantı penceresi
   ui/WidgetPage.kt        widget sayfaları: ızgara, slaytlar, dikey akış
   ui/Widgets.kt           widget'lar
+  ui/DisplayWidget.kt     çözünürlük değiştirici widget'ı
   ui/ProcsScreen.kt       işlemler sayfası
   ui/AudioScreen.kt       ses sayfası
   ui/DeckScreen.kt        deck sayfası
@@ -318,6 +322,8 @@ Her mesaj, türünü `t` alanında taşıyan bir JSON nesnesidir. Bağlantı tel
 | PC → telefon | `stats` | Sistem değerleri, saniyede bir |
 | PC → telefon | `procs` | Uygulama başına işlemci, bellek, ekran kartı ve G/Ç, iki saniyede bir |
 | PC → telefon | `weather` | Anlık hava durumu, saatlik ve günlük tahmin, değiştikçe |
+| PC → telefon | `displays` | Ekranlar, o anki modları ve desteklenen çözünürlükler, değiştikçe |
+| telefon → PC | `display_set` | Bir ekranın çözünürlüğünü değiştirir (başarısız olursa `display_err` döner) |
 | PC → telefon | `audio` | Aygıtlar, ses düzeyleri ve uygulama oturumları, değiştikçe |
 | PC → telefon | `media`, `art` | Çalan parça bilgisi ve kapak resmi |
 | telefon → PC | `vol`, `mute`, `setDevice` | Ses kontrolü |
