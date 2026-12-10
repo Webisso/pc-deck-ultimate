@@ -136,7 +136,7 @@ Telefon ve PC, küçük JSON mesajları taşıyan tek bir WebSocket üzerinden k
 
 ## Başlarken
 
-1. **PC sunucusunu derle ve başlat** ([Kaynaktan derleme](#kaynaktan-derleme) bölümüne bak), sonra `PCDeck.exe`'yi çalıştır. Penceredeki **Durum** sekmesi eşleştirme PIN'ini, PC'nin Wi-Fi adresini ve USB durumunu gösterir; pencereyi kapatınca sistem tepsisinde çalışmaya devam eder.
+1. **PC sunucusunu derle ve başlat** ([Kaynaktan derleme](#kaynaktan-derleme) bölümüne bak), sonra `PCDeck.exe`'yi çalıştır. Penceredeki **Durum** sayfası eşleştirme PIN'ini, PC'nin Wi-Fi adresini ve USB durumunu gösterir; pencereyi kapatınca sistem tepsisinde çalışmaya devam eder.
 2. **Uygulamayı telefona kur:** `gradlew installDebug` ile ya da `app-debug.apk` dosyasını kopyalayarak.
 3. **Uygulamayı aç.** USB kablosu takılıysa birkaç saniye içinde kendiliğinden bağlanır. Wi-Fi'de PC'yi kendisi bulur ve PIN'i bir kez sorar.
 
@@ -183,7 +183,7 @@ Windows bir programın gerçek mikrofona ses basmasına izin vermez. Bu yüzden 
 3. Discord'da, oyunda ya da kullandığın uygulamada mikrofon olarak kablonun kayıt ucunu seç: `CABLE Output` ya da `Voicemeeter Out B1`.
 4. Kendi sesinin de aynı yoldan gitmesi için gerçek mikrofonunu da kabloya yönlendir (Voicemeeter'da donanım girişini B1'e gönder).
 
-Sesi kendin de varsayılan hoparlörden duymak için **Kendi mikrofonun da aynı aygıtta.** PC uygulamasının Soundpad sekmesinde **"Mikrofonum"** altından gerçek mikrofonunu seç. PC Deck sesini de kabloya aktarır; böylece kablonun kayıt ucu hem seni hem soundpad'i taşır ve sohbet uygulamasında tek bir mikrofon seçmen yeter. Kurulu bir kablo varsa PC Deck onu kendiliğinden seçer; yoksa sekmede VB-CABLE indirme bağlantısı görünür.
+Sesi kendin de varsayılan hoparlörden duymak için **Kendi mikrofonun da aynı aygıtta.** PC uygulamasının Soundpad sayfasında **Ayarlar**'ı açıp **"Mikrofonum"** altından gerçek mikrofonunu seç. PC Deck sesini de kabloya aktarır; böylece kablonun kayıt ucu hem seni hem soundpad'i taşır ve sohbet uygulamasında tek bir mikrofon seçmen yeter. Kurulu bir kablo varsa PC Deck onu kendiliğinden seçer; yoksa ayarlar penceresinde VB-CABLE indirme bağlantısı görünür.
 
 **"Kendim de duyayım"** açık kalsın. Kablo seçilmemişse sesler yalnızca hoparlörden çalar.
 
@@ -191,17 +191,17 @@ Ses eklemek için **Ses ekle**'ye (ya da **Düzenle**, sonra **+**) dokun, PC'de
 
 ## PC'den yönetim
 
-Ayar yapmak için telefonu elinize almanız gerekmez. PC penceresinde üç sekme vardır:
+Ayar yapmak için telefonu elinize almanız gerekmez. PC penceresi telefondaki uygulamayla aynı görünümdedir (aynı duvar kâğıdı, dock ve butonlar) ve soldaki dock'tan seçilen üç sayfası vardır:
 
-![PC uygulamasının Deck sekmesi](docs/screenshots/pc-deck.png)
+![PC uygulamasının Deck sayfası](docs/screenshots/pc-deck.png)
 
 <p align="center">
-  <img src="docs/screenshots/pc-soundpad.png" width="520" alt="PC uygulamasının Soundpad sekmesi">
+  <img src="docs/screenshots/pc-soundpad.png" width="520" alt="PC uygulamasının Soundpad sayfası">
   <img src="docs/screenshots/pc-button-editor.png" width="300" alt="PC'de buton düzenleyici">
 </p>
 - **Durum** — bağlantı durumu, eşleştirme PIN'i, Wi-Fi adresi, USB durumu ve açılışta başlatma seçeneği.
-- **Deck** — profil oluşturma, yeniden adlandırma ve silme, ızgara boyutunu değiştirme; herhangi bir hücreye tıklayıp butonu düzenleme (etiket, eylem, simge, renk). Kısayollar tuşa basılarak yakalanabilir, uygulamalar Başlat menüsü listesinden ya da gözatarak seçilebilir.
-- **Soundpad** — normal dosya penceresiyle ses ekleme (birden çok dosya seçilebilir), ad, ses düzeyi ve renk düzenleme, çalma ve durdurma; ayrıca kablo aygıtı, kendini duyma ve genel ses düzeyi ayarları.
+- **Deck** — profil oluşturma, yeniden adlandırma ve silme, ızgara boyutunu değiştirme; herhangi bir hücreye tıklayıp butonu düzenleme (etiket, eylem, simge, renk). Bir butonu başka bir hücreye sürükleyerek taşıyabilirsiniz; dolu bir hücreye bırakırsanız ikisi yer değiştirir. Sağ tıkla düzenleme ve silme. Kısayollar tuşa basılarak yakalanabilir, uygulamalar Başlat menüsü listesinden ya da gözatarak seçilebilir.
+- **Soundpad** — telefondakiyle aynı tuş ızgarası: tuşa tıklayınca ses çalar, sürükleyerek sıralanır, sağ tıkla (ya da **Düzenle** açıkken) ad, ses düzeyi ve renk düzenlenir. Sesler normal dosya penceresiyle eklenir (birden çok dosya seçilebilir). **Ayarlar** düğmesi ayarlar penceresini açar: kablo aygıtı, mikrofon aktarımı, kendini duyma ve genel ses düzeyi.
 
 Her şey iki yönde eşitlenir:
 
@@ -241,9 +241,9 @@ Hazır derlenmiş dosyalar [Releases](https://github.com/Webisso/pc-deck-ultimat
 windows/
   PCDeck.csproj
   src/
-    Program.cs     tepsi simgesi ve ana pencere (durum, deck ve soundpad sekmeleri)
-    DeckPanel.cs   deck sekmesi: profiller, ızgara ve buton önizlemesi
-    SoundPanel.cs  soundpad sekmesi: ses listesi ve çalma ayarları
+    Program.cs     tepsi simgesi ve ana pencere (dock; durum, deck ve soundpad sayfaları)
+    DeckPanel.cs   deck sayfası: profiller, ızgara, sürükle-bırak butonlar
+    SoundPanel.cs  soundpad sayfası: tuş ızgarası ve ayarlar penceresi
     Dialogs.cs     buton düzenleyici, ses düzenleyici, uygulama seçici
     Ui.cs          PC penceresinin ortak renkleri ve denetimleri
     SyncStore.cs   profillerin ve seslerin ana kopyası, telefonlarla eşitlenir    Server.cs      WebSocket sunucusu, mesaj yönlendirme, yayın döngüleri, UDP keşif
@@ -314,7 +314,7 @@ PC Deck, güvendiğin bir ev ağı için tasarlandı. PC'de tuşlara basabilir, 
 | Sunucu portun açılamadığını söylüyor | 8765'i başka bir program kullanıyor; ayar dosyasındaki `Port` değerini değiştir |
 | İşlemci sıcaklığı yok | Beklenen durum — aşağıya bak |
 | Soundpad çalıyor ama kimse duymuyor | Sohbet uygulamasının mikrofonu kablonun kayıt ucu olmalı ve soundpad ayarlarında bir kablo aygıtı seçilmiş olmalı |
-| "Kendim de duyayım" bir şey değiştirmiyor ya da kendi sesini duyuyorsun | Soundpad'in aygıtı aynı zamanda Windows'un varsayılan hoparlörü (Voicemeeter'da sık görülür); soundpad PC'nin diğer bütün sesleriyle aynı kanalı paylaşıyor. Windows'un varsayılan çıkışını gerçek hoparlörün ya da kulaklığın yap, sanal aygıtı yalnızca soundpad'e bırak — Voicemeeter'da Virtual Input şeridinde **B**'yi aç, **A**'yı kapat. Bu durumda Soundpad sekmesi turuncu bir uyarı gösterir |
+| "Kendim de duyayım" bir şey değiştirmiyor ya da kendi sesini duyuyorsun | Soundpad'in aygıtı aynı zamanda Windows'un varsayılan hoparlörü (Voicemeeter'da sık görülür); soundpad PC'nin diğer bütün sesleriyle aynı kanalı paylaşıyor. Windows'un varsayılan çıkışını gerçek hoparlörün ya da kulaklığın yap, sanal aygıtı yalnızca soundpad'e bırak — Voicemeeter'da Virtual Input şeridinde **B**'yi aç, **A**'yı kapat. Bu durumda soundpad ayarlar penceresi turuncu bir uyarı gösterir |
 | Discord soundpad seslerini kesiyor ya da bozuyor | Gürültü engelleme (Krisp) konuşma olmayan her şeyi gürültü sayar. Ses ve Görüntü ayarlarında gürültü engellemeyi kapat, yankı engellemeyi ve otomatik kazanç kontrolünü kapat, giriş hassasiyetini elle ayarla |
 | Bir ses çalmıyor | Soundpad sayfasının üstünde kırmızı bir hata satırı çıkar; biçim Windows tarafından desteklenmiyor olabilir |
 | Derleme "Unable to establish loopback connection" hatası veriyor | Gradle'ı çalıştırmadan önce `TEMP` ve `TMP` değişkenlerini kısa, boşluksuz bir yola ayarla |

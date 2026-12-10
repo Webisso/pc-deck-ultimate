@@ -138,7 +138,7 @@ The phone and the PC talk over a single WebSocket carrying small JSON messages. 
 
 ## Getting started
 
-1. **Build and start the PC server** (see [Building from source](#building-from-source)), then run `PCDeck.exe`. Its **Durum** (Status) tab shows the pairing PIN, the PC's Wi-Fi address and the USB status; closing the window keeps it running in the system tray.
+1. **Build and start the PC server** (see [Building from source](#building-from-source)), then run `PCDeck.exe`. Its **Durum** (Status) page shows the pairing PIN, the PC's Wi-Fi address and the USB status; closing the window keeps it running in the system tray.
 2. **Install the app** on the phone with `gradlew installDebug`, or copy over `app-debug.apk`.
 3. **Open the app.** With a USB cable attached it connects by itself within a couple of seconds. On Wi-Fi it finds the PC by itself and asks for the PIN once.
 
@@ -185,7 +185,7 @@ Windows does not let a program inject audio into a physical microphone, so the s
 3. In Discord, your game, or whatever you use, set the microphone to the cable's recording end — `CABLE Output` or `Voicemeeter Out B1`.
 4. To send your own voice down the same path, route your real microphone into the cable too (in Voicemeeter, send the hardware input to B1).
 
-**Your own microphone on the same device.** In the PC app's Soundpad tab, pick your real microphone under **"Mikrofonum"**. PC Deck then feeds your voice into the cable as well, so the cable's recording end carries both you and the soundpad and you only need to select one microphone in your chat app. If a cable is installed, PC Deck selects it by itself; if none is found, the tab shows a link to download VB-CABLE.
+**Your own microphone on the same device.** On the PC app's Soundpad page, open **Ayarlar** (settings) and pick your real microphone under **"Mikrofonum"**. PC Deck then feeds your voice into the cable as well, so the cable's recording end carries both you and the soundpad and you only need to select one microphone in your chat app. If a cable is installed, PC Deck selects it by itself; if none is found, the settings window shows a link to download VB-CABLE.
 
 Leave **"Kendim de duyayım"** on to hear the sound yourself through your default speakers. With no cable selected, sounds simply play through the speakers.
 
@@ -193,17 +193,17 @@ To add a sound, tap **Ses ekle** (or **Düzenle** then **+**), browse to the fil
 
 ## Managing from the PC
 
-You do not need the phone in your hand to set things up. The PC window has three tabs:
+You do not need the phone in your hand to set things up. The PC window looks like the phone app — the same wallpaper, dock and tiles — and has three pages, picked from the dock on the left:
 
-![Deck tab of the PC app](docs/screenshots/pc-deck.png)
+![Deck page of the PC app](docs/screenshots/pc-deck.png)
 
 <p align="center">
-  <img src="docs/screenshots/pc-soundpad.png" width="520" alt="Soundpad tab of the PC app">
+  <img src="docs/screenshots/pc-soundpad.png" width="520" alt="Soundpad page of the PC app">
   <img src="docs/screenshots/pc-button-editor.png" width="300" alt="Button editor on the PC">
 </p>
 - **Durum** (Status) — connection state, pairing PIN, Wi-Fi address, USB state and the autostart switch.
-- **Deck** — create, rename and delete profiles, change the grid size, and click any cell to edit its button (label, action, icon, colour). Shortcuts can be captured by pressing them, and apps can be picked from the Start menu list or browsed to.
-- **Soundpad** — add sounds with a normal file dialog (several at once), edit their name, volume and colour, play or stop them, and choose the cable device, monitoring and master volume.
+- **Deck** — create, rename and delete profiles, change the grid size, and click any cell to edit its button (label, action, icon, colour). Drag a button onto another cell to move it; dropping it on an occupied cell swaps the two. Right-click a button to edit or delete it. Shortcuts can be captured by pressing them, and apps can be picked from the Start menu list or browsed to.
+- **Soundpad** — the same pad grid as on the phone: click a pad to play it, drag pads to reorder them, right-click (or switch on **Düzenle**) to edit name, volume and colour. Add sounds with a normal file dialog (several at once). **Ayarlar** opens the settings window: cable device, microphone passthrough, monitoring and master volume.
 
 Everything is kept in sync in both directions:
 
@@ -244,8 +244,8 @@ windows/
   PCDeck.csproj
   src/
     Program.cs     tray icon and the main window (status, deck and soundpad tabs)
-    DeckPanel.cs   deck tab: profiles, grid and button preview
-    SoundPanel.cs  soundpad tab: sound list and playback settings
+    DeckPanel.cs   deck page: profiles, grid, drag-and-drop buttons
+    SoundPanel.cs  soundpad page: pad grid and the settings window
     Dialogs.cs     button editor, sound editor, app picker
     Ui.cs          shared colours and controls for the PC window
     SyncStore.cs   master copy of profiles and sounds, synced with phones    Server.cs      WebSocket server, message dispatch, broadcast loops, UDP discovery
@@ -316,7 +316,7 @@ PC Deck is built for a home network you trust. It can press keys, run commands a
 | Server says the port could not be opened | Something else is using 8765; change `Port` in the config file |
 | No CPU temperature | Expected — see below |
 | Soundpad plays but nobody hears it | The chat app's microphone must be the cable's recording end, and a cable device must be selected in soundpad settings |
-| The "hear it myself" switch does nothing, or you hear your own voice | The soundpad's device is also Windows' default speaker (common with Voicemeeter), so the soundpad shares a channel with all other PC audio. Make your real speakers or headset the Windows default and keep the virtual device for the soundpad only — in Voicemeeter, turn **B** on and **A** off on the Virtual Input strip. The Soundpad tab shows an orange warning in this situation |
+| The "hear it myself" switch does nothing, or you hear your own voice | The soundpad's device is also Windows' default speaker (common with Voicemeeter), so the soundpad shares a channel with all other PC audio. Make your real speakers or headset the Windows default and keep the virtual device for the soundpad only — in Voicemeeter, turn **B** on and **A** off on the Virtual Input strip. The soundpad settings window shows an orange warning in this situation |
 | Discord drops or garbles soundpad sounds | Its noise suppression (Krisp) treats anything that is not speech as noise. In Voice & Video set noise suppression to none, turn off echo cancellation and automatic gain control, and set the input sensitivity by hand |
 | A sound will not play | A red error line appears at the top of the soundpad page; the format may not be supported by Windows |
 | Build fails with "Unable to establish loopback connection" | Set `TEMP` and `TMP` to a short path without spaces before running Gradle |
