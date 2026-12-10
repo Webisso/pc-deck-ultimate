@@ -149,7 +149,9 @@ object DeckClient {
 
     fun init(ctx: Context) {
         prefs = ctx.getSharedPreferences("conn", Context.MODE_PRIVATE)
-        iconDir = File(ctx.filesDir, "icons").apply { mkdirs() }
+        // "icons": önceki sürümlerin önbelleği; web adresleri için yanlış (boş sayfa) simgeler içerebilir.
+        runCatching { File(ctx.filesDir, "icons").deleteRecursively() }
+        iconDir = File(ctx.filesDir, "icons2").apply { mkdirs() }
     }
 
     fun start() {

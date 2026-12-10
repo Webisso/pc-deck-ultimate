@@ -328,7 +328,8 @@ sealed class ButtonDialog : DarkForm
         {
             0 => Ui.Symbols[Math.Max(0, _symbol.SelectedIndex)].name,
             1 => _emoji.Text.Trim().Length > 0 ? _emoji.Text.Trim() : "🚀",
-            _ => _appIcon.Length > 0 ? _appIcon : _a.Text.Trim(),
+            // Web butonunda simge adresi izler: sitenin kendi simgesi indirilir.
+            _ => t != "web" && _appIcon.Length > 0 ? _appIcon : _a.Text.Trim(),
         };
         Result = new JsonObject
         {

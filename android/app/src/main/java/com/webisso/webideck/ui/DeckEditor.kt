@@ -75,7 +75,9 @@ fun ButtonEditor(profile: Profile, key: String, initial: DeckButton?, onClose: (
     var b by remember { mutableStateOf(start.action.b) }
     var pickingApp by remember { mutableStateOf(false) }
 
-    val current = DeckButton(label.trim(), iconType, icon, color, DeckAction(type, a.trim(), b.trim()))
+    // Web butonunda "site simgesi" seçiliyse simge adresi izler: PC o sitenin simgesini indirir.
+    val shownIcon = if (type == "web" && iconType == "app") a.trim() else icon
+    val current = DeckButton(label.trim(), iconType, shownIcon, color, DeckAction(type, a.trim(), b.trim()))
     fun save() {
         DeckStore.setButton(profile.id, key, current)
         onClose()
@@ -158,7 +160,8 @@ fun ButtonEditor(profile: Profile, key: String, initial: DeckButton?, onClose: (
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Chip("Sembol", iconType == "sym") { if (iconType != "sym") { iconType = "sym"; icon = "bolt" } }
             Chip("Emoji / metin", iconType == "emoji") { if (iconType != "emoji") { iconType = "emoji"; icon = "🚀" } }
-            if (iconType == "app") Chip("Uygulama simgesi", true) {}
+            if (type == "web") Chip("Site simgesi", iconType == "app") { iconType = "app"; icon = a.trim() }
+            else if (iconType == "app") Chip("Uygulama simgesi", true) {}
         }
         Spacer(Modifier.height(12.dp))
         when (iconType) {

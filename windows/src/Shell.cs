@@ -23,12 +23,35 @@ static class Shell
         if (string.IsNullOrWhiteSpace(path)) return "";
         if (IconCache.TryGetValue(path, out var cached)) return cached;
         string result = "";
-        try { result = Extract(path, 128); }
-        catch (Exception e) { Log.Write($"icon {path}: {e.Message}"); }
+        // Web adresi: Windows "http…" için boş sayfa simgesi verir; sitenin kendi simgesi indirilir.
+        bool explicitUrl = path.TrimStart().StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                           path.TrimStart().StartsWith("https://", StringComparison.OrdinalIgnoreCase);
+        var web = explicitUrl ? Favicon.AsWebAddress(path) : null;
+        if (!explicitUrl)
+        {
+            try { result = Extract(path, 128); }
+            catch (Exception e) { Log.Write($"icon {path}: {e.Message}"); }
+            // "youtube.com" gibi yalın bir alan adı: dosya olarak bulunamadıysa site olarak denenir.
+            if (result == "" && !File.Exists(path) && !Directory.Exists(path)) web = Favicon.AsWebAddress(path);
+        }
+        if (web != null)
+        {
+            if (WebFailed.TryGetValue(path, out var at) && DateTime.UtcNow - at < TimeSpan.FromMinutes(2)) return "";
+            result = Favicon.Png(web);
+            // Site o an açılamamış olabilir: başarısızlık kalıcı saklanmaz, kısa süre sonra yeniden denenir.
+            if (result == "")
+            {
+                if (WebFailed.Count > 400) WebFailed.Clear();
+                WebFailed[path] = DateTime.UtcNow;
+                return "";
+            }
+        }
         if (IconCache.Count > 400) IconCache.Clear();
         IconCache[path] = result;
         return result;
     }
+
+    static readonly ConcurrentDictionary<string, DateTime> WebFailed = new(StringComparer.OrdinalIgnoreCase);
 
     static string Extract(string path, int size)
     {
